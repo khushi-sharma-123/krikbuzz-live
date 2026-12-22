@@ -354,3 +354,21 @@ body::before {
     height: 92px;
   }
 }
+
+
+/* Stadium broadcast visual */
+.broadcast-visual {
+  min-height: 144px;
+  border: 1px solid rgba(167, 243, 208, 0.2);
+  background: #10251d;
+  box-shadow: inset 0 1px rgba(255,255,255,0.08), 0 14px 36px rgba(0,0,0,0.22);
+}
+.broadcast-visual img {
+  transition: transform 900ms ease;
+}
+.broadcast-visual:hover img {
+  transform: scale(1.035);
+}
+@media (prefers-reduced-motion: reduce) {
+  .broadcast-visual img { transition: none; }
+}
