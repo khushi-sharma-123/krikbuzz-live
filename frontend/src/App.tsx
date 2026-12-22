@@ -507,6 +507,27 @@ function Dashboard({
                 </span>
               </div>
 
+              <div className="broadcast-visual relative isolate mx-4 mt-4 overflow-hidden rounded-xl sm:mx-6">
+                <img
+                  src="https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1600&q=85"
+                  alt="Cricket stadium under floodlights"
+                  className="absolute inset-0 -z-20 h-full w-full object-cover"
+                  loading="lazy"
+                />
+                <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#06140f]/95 via-[#071a16]/65 to-[#07131b]/35" />
+                <div className="flex min-h-36 flex-col justify-end gap-2 p-5 sm:min-h-48 sm:p-7">
+                  <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.24em] text-emerald-300">
+                    <span className="live-dot" /> Match atmosphere
+                  </div>
+                  <p className="max-w-xl text-xl font-black leading-tight text-white sm:text-3xl">
+                    Every ball. Every moment.
+                  </p>
+                  <p className="text-xs font-medium text-white/75 sm:text-sm">
+                    Follow {match.teamA} vs {match.teamB} with live scores and ball-by-ball updates.
+                  </p>
+                </div>
+              </div>
+
               <div className="grid gap-8 p-6 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:p-10">
                 <div className="text-center sm:text-left">
                   <p className="text-sm text-gray-400">TEAM A</p>
