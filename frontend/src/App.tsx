@@ -4,7 +4,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
 import CricketBall from './CricketBall';
-import { Activity, Radio, Trophy, Users, Zap } from 'lucide-react';
+import { Activity, Radio } from 'lucide-react';
 
 type Scoreboard = {
   game: number | null;
