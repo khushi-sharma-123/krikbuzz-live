@@ -5,6 +5,8 @@ import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
 import { migrate } from './schema.js';
 import { authRoutes, seedAdmin } from './auth.js';
+import { matchRoutes } from './matches.js';
+import { Simulator } from './simulator.js';
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret || jwtSecret.length < 32) {
@@ -13,6 +15,20 @@ if (!jwtSecret || jwtSecret.length < 32) {
 
 const app = Fastify({ logger: true, trustProxy: true });
 
+// Accept an empty body on JSON requests (e.g. POST /simulate with no payload).
+app.removeContentTypeParser('application/json');
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+  const text = typeof body === 'string' ? body : body.toString();
+  if (text.trim() === '') return done(null, {});
+  try {
+    done(null, JSON.parse(text));
+  } catch {
+    const err = new Error('Invalid JSON body') as Error & { statusCode?: number };
+    err.statusCode = 400;
+    done(err, undefined);
+  }
+});
+
 await app.register(helmet);
 await app.register(rateLimit, { global: false });
 await app.register(jwt, { secret: jwtSecret });
@@ -20,8 +36,17 @@ await app.register(jwt, { secret: jwtSecret });
 await migrate();
 await seedAdmin(app.log);
 
+const sim = new Simulator('demo', app.log);
+app.addHook('onClose', async () => sim.stop());
+
 app.get('/api/health', async () => ({ status: 'ok' }));
 await app.register(authRoutes);
+await app.register(async (instance) => matchRoutes(instance, sim));
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: '0.0.0.0' });
+
+// The demo match is always live. Set SIM_AUTOSTART=false to disable (e.g. in tests).
+if (process.env.SIM_AUTOSTART !== 'false') {
+  await sim.start();
+}

@@ -1,6 +1,7 @@
 import { pool } from './db.js';
 
 const schemaSql = `
+-- 1. Tables
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
   email text not null unique,
@@ -23,6 +24,7 @@ create table if not exists balls (
   id bigserial primary key,
   match_id text not null references matches(id),
   seq integer not null,
+  game integer not null default 1,
   innings integer not null,
   over integer not null,
   ball_in_over integer not null,
@@ -37,18 +39,17 @@ create table if not exists balls (
   created_at timestamptz not null default now(),
   unique (match_id, seq)
 );
-create index if not exists balls_match_innings_idx on balls (match_id, innings, over);
 
 create table if not exists predictions (
   id bigserial primary key,
   user_id uuid not null references users(id),
   match_id text not null references matches(id),
+  game integer not null default 1,
   innings integer not null,
   over integer not null,
   bucket text not null check (bucket in ('0-5', '6-10', '11+')),
   points integer,
-  created_at timestamptz not null default now(),
-  unique (user_id, match_id, innings, over)
+  created_at timestamptz not null default now()
 );
 
 create table if not exists chat_messages (
@@ -58,8 +59,20 @@ create table if not exists chat_messages (
   text text not null,
   created_at timestamptz not null default now()
 );
-create index if not exists chat_match_idx on chat_messages (match_id, id);
 
+-- 2. Upgrades for databases created by the first version of this schema
+alter table balls add column if not exists game integer not null default 1;
+alter table predictions add column if not exists game integer not null default 1;
+alter table predictions drop constraint if exists predictions_user_id_match_id_innings_over_key;
+
+-- 3. Indexes
+create index if not exists balls_match_game_idx on balls (match_id, game, innings, seq);
+create index if not exists chat_match_idx on chat_messages (match_id, id);
+-- One prediction per fan per over (an over is identified by game + innings + over).
+create unique index if not exists predictions_one_per_over
+  on predictions (user_id, match_id, game, innings, over);
+
+-- 4. The always-live demo match
 insert into matches (id, name, team_a, team_b, status)
 values ('demo', 'India vs Australia (Demo)', 'India', 'Australia', 'live')
 on conflict (id) do nothing;
