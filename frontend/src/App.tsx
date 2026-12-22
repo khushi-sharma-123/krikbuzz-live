@@ -1,0 +1,905 @@
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Login from './pages/Login';
+import Signup from './pages/Signup';
+import { getCurrentUser, logout, authFetch, type User } from './services/auth';
+import CricketBall from './CricketBall';
+
+type Scoreboard = {
+  game: number | null;
+  innings: number | null;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  runRate: number;
+  target: number | null;
+  requiredRate: number | null;
+  maxOvers: number;
+  inningsComplete: boolean;
+  currentOver: {
+    over: number;
+    balls: string[];
+    runs: number;
+  } | null;
+  nextOver: number | null;
+  lastSeq: number;
+};
+
+type Match = {
+  id: string;
+  name: string;
+  teamA: string;
+  teamB: string;
+  status: string;
+  battingTeam: string | null;
+  score: Scoreboard;
+};
+
+type Ball = {
+  type: 'ball';
+  matchId: string;
+  seq: number;
+  innings: number;
+  over: number;
+  ballInOver: number;
+  batter: string;
+  bowler: string;
+  runs: number;
+  label: string;
+  wicket: boolean;
+  commentary: string | null;
+  ts: string;
+};
+
+type PredictionBucket = '0-5' | '6-10' | '11+';
+
+type Prediction = {
+  id: number;
+  game: number;
+  innings: number;
+  over: number;
+  bucket: PredictionBucket;
+  points: number | null;
+  created_at: string;
+};
+
+type LeaderboardEntry = {
+  rank: number;
+  user_id: string;
+  name: string;
+  points: number;
+  predictions: number;
+  exact_predictions: number;
+};
+
+function Dashboard({
+  user,
+  onLogout,
+}: {
+  user: User;
+  onLogout: () => void;
+}) {
+  const [match, setMatch] = useState<Match | null>(null);
+  const [balls, setBalls] = useState<Ball[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [connection, setConnection] = useState<
+    'connecting' | 'live' | 'reconnecting'
+  >('connecting');
+
+  const [prediction, setPrediction] = useState<Prediction | null>(null);
+  const [selectedBucket, setSelectedBucket] =
+    useState<PredictionBucket | null>(null);
+  const [predictionLoading, setPredictionLoading] = useState(false);
+  const [predictionError, setPredictionError] = useState('');
+  const [predictionMessage, setPredictionMessage] = useState('');
+
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
+
+  const lastSeq = useRef(0);
+
+  const loadMatch = useCallback(async (matchId?: string) => {
+    const response = await fetch('/api/matches');
+
+    if (!response.ok) {
+      throw new Error('Unable to load matches. Please try again.');
+    }
+
+    const data: { matches: Match[] } = await response.json();
+
+    if (!data.matches.length) {
+      setMatch(null);
+      return;
+    }
+
+    const selected = matchId
+      ? data.matches.find((item) => item.id === matchId) ?? data.matches[0]
+      : data.matches.find((item) => item.id === 'demo') ?? data.matches[0];
+
+    setMatch(selected);
+    lastSeq.current = Math.max(lastSeq.current, selected.score.lastSeq);
+  }, []);
+
+  // Load the match and recent ball history.
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initialize() {
+      try {
+        const response = await fetch('/api/matches');
+
+        if (!response.ok) {
+          throw new Error('Unable to load matches.');
+        }
+
+        const data: { matches: Match[] } = await response.json();
+
+        if (!data.matches.length) {
+          if (!cancelled) setMatch(null);
+          return;
+        }
+
+        const selected =
+          data.matches.find((item) => item.id === 'demo') ?? data.matches[0];
+
+        if (cancelled) return;
+
+        setMatch(selected);
+        lastSeq.current = selected.score.lastSeq;
+
+        const historyResponse = await fetch(
+          `/api/matches/${selected.id}/balls?since=${Math.max(0, selected.score.lastSeq - 50)}&limit=100`,
+        );
+
+        if (historyResponse.ok) {
+          const history: { balls: Ball[] } = await historyResponse.json();
+
+          if (!cancelled) {
+            setBalls(history.balls.slice(-50).reverse());
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Something went wrong.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    initialize();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Connect to the live WebSocket and resume from the last received sequence.
+  useEffect(() => {
+    if (!match) return;
+
+    let socket: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    let reconnectDelay = 1000;
+
+    function connect() {
+      if (stopped) return;
+
+      setConnection(reconnectDelay === 1000 ? 'connecting' : 'reconnecting');
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(match!.id)}&since=${lastSeq.current}`;
+
+      socket = new WebSocket(url);
+
+      socket.onopen = () => {
+        reconnectDelay = 1000;
+        setConnection('live');
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const ball: Ball = JSON.parse(event.data);
+
+          if (ball.type !== 'ball' || ball.seq <= lastSeq.current) return;
+
+          lastSeq.current = ball.seq;
+
+          setBalls((previous) => [ball, ...previous].slice(0, 50));
+
+          loadMatch(match!.id).catch(() => {
+            setError('Score refresh failed. Waiting for the next update.');
+          });
+        } catch {
+          // Ignore malformed WebSocket messages.
+        }
+      };
+
+      socket.onclose = () => {
+        if (stopped) return;
+
+        setConnection('reconnecting');
+        reconnectTimer = setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 10000);
+      };
+
+      socket.onerror = () => {
+        socket?.close();
+      };
+    }
+
+    connect();
+
+    return () => {
+      stopped = true;
+      clearTimeout(reconnectTimer);
+      socket?.close();
+    };
+  }, [match?.id, loadMatch]);
+
+  // Determine the next over for which a prediction can be made.
+  const predictionGame = match?.score.game ?? 1;
+
+  const predictionInnings = match
+    ? match.score.inningsComplete
+      ? match.score.innings === 1
+        ? 2
+        : 0
+      : match.score.innings ?? 1
+    : 0;
+
+  const predictionOver = match
+    ? match.score.inningsComplete
+      ? 0
+      : match.score.nextOver ?? 0
+    : 0;
+
+  const canPredict =
+    !!match &&
+    match.status.toLowerCase() === 'live' &&
+    predictionInnings > 0 &&
+    predictionOver < match.score.maxOvers;
+
+  // Retrieve the user's saved prediction whenever the active over changes.
+  useEffect(() => {
+    if (!match || !canPredict) {
+      setPrediction(null);
+      setSelectedBucket(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadPrediction() {
+      try {
+        const response = await authFetch(
+          `/api/matches/${match!.id}/predictions/me?game=${predictionGame}&innings=${predictionInnings}&over=${predictionOver}`,
+        );
+
+        if (!response.ok) {
+          throw new Error('Could not load your prediction.');
+        }
+
+        const data: { prediction: Prediction | null } = await response.json();
+
+        if (!cancelled) {
+          setPrediction(data.prediction);
+          setSelectedBucket(data.prediction?.bucket ?? null);
+          setPredictionError('');
+        }
+      } catch {
+        if (!cancelled) {
+          setPredictionError('Unable to load your saved prediction.');
+        }
+      }
+    }
+
+    loadPrediction();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    match?.id,
+    canPredict,
+    predictionGame,
+    predictionInnings,
+    predictionOver,
+  ]);
+
+  // Load and periodically refresh the public leaderboard.
+  useEffect(() => {
+    if (!match) return;
+
+    let cancelled = false;
+
+    async function loadLeaderboard() {
+      try {
+        const response = await fetch(
+          `/api/matches/${match!.id}/leaderboard`,
+        );
+
+        if (!response.ok) {
+          throw new Error('Unable to load leaderboard.');
+        }
+
+        const data: { leaderboard: LeaderboardEntry[] } =
+          await response.json();
+
+        if (!cancelled) {
+          setLeaderboard(data.leaderboard);
+          setLeaderboardLoading(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setLeaderboardLoading(false);
+        }
+      }
+    }
+
+    loadLeaderboard();
+
+    const timer = setInterval(loadLeaderboard, 10000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [match?.id]);
+
+  // Submit a prediction.
+  async function submitPrediction() {
+    if (!match || !selectedBucket || !canPredict || prediction) return;
+
+    setPredictionLoading(true);
+    setPredictionError('');
+    setPredictionMessage('');
+
+    try {
+      const response = await authFetch(
+        `/api/matches/${match.id}/predictions`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            innings: predictionInnings,
+            over: predictionOver,
+            bucket: selectedBucket,
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        if (data.error === 'already_predicted') {
+          throw new Error('You have already predicted for this over.');
+        }
+
+        if (
+          data.error === 'prediction_not_open' ||
+          data.error === 'over_already_started'
+        ) {
+          throw new Error(
+            'This over has already started. Predictions are now locked.',
+          );
+        }
+
+        throw new Error(
+          data.message || 'Unable to submit your prediction.',
+        );
+      }
+
+      setPrediction(data.prediction);
+      setPredictionMessage('Your prediction was submitted successfully!');
+      setSelectedBucket(data.prediction.bucket);
+
+    } catch (err) {
+      setPredictionError(
+        err instanceof Error ? err.message : 'Prediction failed.',
+      );
+    } finally {
+      setPredictionLoading(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#080d16] text-green-400">
+        Loading Krikbuzz Live...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#080d16] text-white">
+      <header className="sticky top-0 z-10 border-b border-white/10 bg-[#101a27]">
+        <nav className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <h1 className="text-xl font-black tracking-tight sm:text-2xl">
+            <span className="text-green-400">KRiK</span>BUZZ LIVE
+          </h1>
+
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <p className="text-sm font-semibold">{user.name}</p>
+              <p className="text-xs capitalize text-gray-400">{user.role}</p>
+            </div>
+            <button
+              onClick={onLogout}
+              className="rounded-lg border border-red-400/30 px-3 py-2 text-sm text-red-400 transition hover:bg-red-400/10"
+            >
+              Logout
+            </button>
+          </div>
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+        <section className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium uppercase tracking-[0.2em] text-green-400">
+              Cricket never stops
+            </p>
+            <h2 className="mt-1 text-3xl font-black sm:text-4xl">
+              Live Match Centre
+            </h2>
+            <p className="mt-2 text-sm text-gray-400">
+              Welcome back, {user.name}!
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#101a27] px-4 py-2">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                connection === 'live'
+                  ? 'animate-pulse bg-green-400'
+                  : 'bg-yellow-400'
+              }`}
+            />
+            <span className="text-sm font-semibold">
+              {connection === 'live'
+                ? 'LIVE CONNECTION'
+                : connection === 'connecting'
+                  ? 'CONNECTING'
+                  : 'RECONNECTING'}
+            </span>
+          </div>
+        </section>
+
+        {error && (
+          <div className="rounded-xl border border-red-400/20 bg-red-400/10 p-4 text-sm text-red-300">
+            {error}
+          </div>
+        )}
+
+        {!match ? (
+          <section className="rounded-2xl border border-white/10 bg-[#101a27] p-10 text-center">
+            <h3 className="text-xl font-bold">No matches available</h3>
+            <p className="mt-2 text-gray-400">
+              There are no matches in the database yet.
+            </p>
+          </section>
+        ) : (
+          <>
+            <section className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#142b2a] to-[#101a27] shadow-xl">
+              <div className="flex items-center justify-between border-b border-white/10 px-5 py-4 sm:px-8">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-widest text-green-400">
+                    {match.name}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-400">
+                    Match ID: {match.id}
+                  </p>
+                </div>
+                <span className="rounded-full bg-red-500/15 px-3 py-1 text-xs font-bold text-red-400">
+                  {match.status.toUpperCase()}
+                </span>
+              </div>
+
+              <div className="grid gap-8 p-6 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:p-10">
+                <div className="text-center sm:text-left">
+                  <p className="text-sm text-gray-400">TEAM A</p>
+                  <h3 className="mt-2 text-3xl font-black sm:text-4xl">
+                    {match.teamA}
+                  </h3>
+                  {match.battingTeam === match.teamA && (
+                    <p className="mt-2 text-sm text-green-400">Batting now</p>
+                  )}
+                </div>
+
+                <div className="text-center">
+                  <p className="text-xs font-bold uppercase tracking-widest text-gray-400">
+                    {match.score.innings
+                      ? `Innings ${match.score.innings}`
+                      : 'Match score'}
+                  </p>
+                  <p className="mt-2 text-5xl font-black tabular-nums sm:text-6xl">
+                    {match.score.runs}
+                    <span className="text-green-400">/{match.score.wickets}</span>
+                  </p>
+                  <p className="mt-2 text-gray-300">
+                    {match.score.overs} overs
+                  </p>
+                </div>
+
+                <div className="text-center sm:text-right">
+                  <p className="text-sm text-gray-400">TEAM B</p>
+                  <h3 className="mt-2 text-3xl font-black sm:text-4xl">
+                    {match.teamB}
+                  </h3>
+                  {match.battingTeam === match.teamB && (
+                    <p className="mt-2 text-sm text-green-400">Batting now</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 border-t border-white/10 bg-black/10 p-5 sm:grid-cols-4 sm:px-8">
+                <div>
+                  <p className="text-xs text-gray-400">Run Rate</p>
+                  <p className="mt-1 text-xl font-bold">
+                    {match.score.runRate.toFixed(2)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400">Target</p>
+                  <p className="mt-1 text-xl font-bold">
+                    {match.score.target ?? '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400">Required Rate</p>
+                  <p className="mt-1 text-xl font-bold">
+                    {match.score.requiredRate?.toFixed(2) ?? '—'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400">Overs Limit</p>
+                  <p className="mt-1 text-xl font-bold">
+                    {match.score.maxOvers}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Prediction section */}
+            <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-widest text-green-400">
+                    Fan challenge
+                  </p>
+                  <h3 className="mt-1 text-xl font-black">
+                    Over Prediction
+                  </h3>
+                  <p className="mt-1 text-sm text-gray-400">
+                    Predict how many runs will be scored in the next over.
+                  </p>
+                </div>
+
+                <span className="rounded-full bg-green-400/10 px-3 py-2 text-xs font-bold text-green-400">
+                  +10 exact • +3 adjacent
+                </span>
+              </div>
+
+              {!canPredict ? (
+                <div className="mt-5 rounded-xl bg-white/5 p-4 text-sm text-gray-400">
+                  Predictions are currently unavailable. Wait for the next active over.
+                </div>
+              ) : (
+                <>
+                  <div className="mt-5 rounded-xl bg-white/5 p-4">
+                    <p className="text-sm text-gray-400">
+                      Prediction for
+                    </p>
+                    <p className="mt-1 text-lg font-bold">
+                      Innings {predictionInnings} • Over {predictionOver + 1}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 grid grid-cols-3 gap-3">
+                    {(['0-5', '6-10', '11+'] as PredictionBucket[]).map(
+                      (bucket) => (
+                        <button
+                          key={bucket}
+                          type="button"
+                          disabled={!!prediction || predictionLoading}
+                          onClick={() => setSelectedBucket(bucket)}
+                          className={`rounded-xl border p-4 text-center text-lg font-black transition ${
+                            selectedBucket === bucket
+                              ? 'border-green-400 bg-green-400/20 text-green-300'
+                              : 'border-white/10 bg-white/5 text-white hover:border-green-400/50'
+                          } disabled:cursor-not-allowed disabled:opacity-80`}
+                        >
+                          {bucket}
+                          {selectedBucket === bucket && (
+                            <span className="mt-1 block text-xs font-medium">
+                              Selected
+                            </span>
+                          )}
+                        </button>
+                      ),
+                    )}
+                  </div>
+
+                  {prediction ? (
+                    <div className="mt-5 rounded-xl border border-green-400/20 bg-green-400/10 p-4">
+                      <p className="font-bold text-green-300">
+                        <span aria-hidden="true">✓ </span>
+                        Prediction submitted
+                      </p>
+                      <p className="mt-2 text-sm text-gray-300">
+                        Your prediction: <strong>{prediction.bucket}</strong> runs
+                      </p>
+                      <p className="mt-1 text-sm text-gray-300">
+                        Points earned:{' '}
+                        <strong>{prediction.points ?? 'Pending'}</strong>
+                      </p>
+                      <p className="mt-2 text-xs text-gray-400">
+                        Your prediction is locked for this over.
+                      </p>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={submitPrediction}
+                      disabled={!selectedBucket || predictionLoading}
+                      className="mt-5 w-full rounded-xl bg-green-500 px-5 py-3 font-bold text-[#07110d] transition hover:bg-green-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {predictionLoading
+                        ? 'Submitting...'
+                        : 'Submit Prediction'}
+                    </button>
+                  )}
+                </>
+              )}
+
+              {predictionMessage && (
+                <p className="mt-3 text-sm text-green-400" role="status">
+                  {predictionMessage}
+                </p>
+              )}
+
+              {predictionError && (
+                <p className="mt-3 text-sm text-red-400" role="alert">
+                  {predictionError}
+                </p>
+              )}
+            </section>
+
+            {/* Leaderboard */}
+            <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-widest text-green-400">
+                    Compete with fans
+                  </p>
+                  <h3 className="mt-1 text-xl font-black">
+                    Prediction Leaderboard
+                  </h3>
+                </div>
+                <span className="text-xs text-gray-400">
+                  Updates every 10 seconds
+                </span>
+              </div>
+
+              {leaderboardLoading ? (
+                <p className="mt-5 text-sm text-gray-400">
+                  Loading leaderboard...
+                </p>
+              ) : leaderboard.length === 0 ? (
+                <p className="mt-5 rounded-xl bg-white/5 p-5 text-center text-sm text-gray-400">
+                  No predictions yet. Be the first to join!
+                </p>
+              ) : (
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full min-w-[450px] text-left text-sm">
+                    <thead className="border-b border-white/10 text-xs uppercase text-gray-400">
+                      <tr>
+                        <th className="px-3 py-3">Rank</th>
+                        <th className="px-3 py-3">Fan</th>
+                        <th className="px-3 py-3">Points</th>
+                        <th className="px-3 py-3">Predictions</th>
+                        <th className="px-3 py-3">Exact</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {leaderboard.map((entry) => (
+                        <tr
+                          key={entry.user_id}
+                          className={`border-b border-white/5 ${
+                            entry.user_id === user.id
+                              ? 'bg-green-400/10'
+                              : ''
+                          }`}
+                        >
+                          <td className="px-3 py-4 font-bold text-green-400">
+                            #{entry.rank}
+                          </td>
+                          <td className="px-3 py-4 font-semibold">
+                            {entry.name}
+                            {entry.user_id === user.id && (
+                              <span className="ml-2 text-xs text-green-400">
+                                You
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-4 font-bold">
+                            {entry.points}
+                          </td>
+                          <td className="px-3 py-4 text-gray-300">
+                            {entry.predictions}
+                          </td>
+                          <td className="px-3 py-4 text-gray-300">
+                            {entry.exact_predictions}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+              <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold">Current Over</h3>
+                  <span className="text-sm text-gray-400">
+                    {match.score.currentOver
+                      ? `Over ${match.score.currentOver.over + 1}`
+                      : 'Waiting for first ball'}
+                  </span>
+                </div>
+
+                <div className="mt-5 flex flex-wrap gap-2">
+                  {match.score.currentOver?.balls.length ? (
+                    match.score.currentOver.balls.map((ball, index) => (
+                      <span
+                        key={`${index}-${ball}`}
+                        className={`flex h-11 min-w-11 items-center justify-center rounded-full px-3 text-sm font-bold ${
+                          ball === 'W'
+                            ? 'bg-red-500 text-white'
+                            : ball === '4' || ball === '6'
+                              ? 'bg-green-500 text-white'
+                              : 'bg-white/10 text-white'
+                        }`}
+                      >
+                        {ball}
+                      </span>
+                    ))
+                  ) : (
+                    <p className="text-sm text-gray-400">
+                      No balls bowled in this over yet.
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-6 rounded-xl bg-white/5 p-4">
+                  <p className="text-sm text-gray-400">Runs in this over</p>
+                  <p className="mt-1 text-3xl font-black text-green-400">
+                    {match.score.currentOver?.runs ?? 0}
+                  </p>
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-bold">Ball-by-Ball Feed</h3>
+                  <span className="text-xs text-gray-400">
+                    Latest first
+                  </span>
+                </div>
+
+                <div className="mt-4 max-h-[380px] space-y-3 overflow-y-auto pr-1">
+                  {balls.length ? (
+                    balls.map((ball) => (
+                      <article
+                        key={ball.seq}
+                        className="rounded-xl border border-white/5 bg-white/[0.03] p-4"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <span
+                              className={`flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-black ${
+                                ball.wicket
+                                  ? 'bg-red-500 text-white'
+                                  : ball.runs >= 4
+                                    ? 'bg-green-500/20 text-green-400'
+                                    : 'bg-white/10 text-white'
+                              }`}
+                            >
+                              {ball.label}
+                            </span>
+                            <div>
+                              <p className="text-sm font-semibold">
+                                Over {ball.over + 1}.{ball.ballInOver}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                {ball.batter} • {ball.bowler}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="text-xs text-gray-500">
+                            #{ball.seq}
+                          </span>
+                        </div>
+
+                        <p className="mt-3 text-sm leading-relaxed text-gray-300">
+                          {ball.commentary ??
+                            `${ball.batter} scored ${ball.runs} run(s).`}
+                        </p>
+                      </article>
+                    ))
+                  ) : (
+                    <div className="rounded-xl bg-white/5 p-6 text-center text-sm text-gray-400">
+                      Waiting for the first ball...
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+
+        <footer className="pb-4 text-center text-xs text-gray-500">
+          Krikbuzz Live • Real-time cricket experience
+        </footer>
+      </main>
+    </div>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [page, setPage] = useState<'login' | 'signup'>('login');
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    getCurrentUser()
+      .then(setUser)
+      .catch(() => logout())
+      .finally(() => setChecking(false));
+  }, []);
+
+  function handleLogout() {
+    logout();
+    setUser(null);
+    setPage('login');
+  }
+
+  if (checking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#080d16] text-green-400">
+        Checking your session...
+      </div>
+    );
+  }
+
+  if (user) {
+    return <Dashboard user={user} onLogout={handleLogout} />;
+  }
+
+  if (page === 'signup') {
+    return (
+      <Signup
+        onSignup={() => getCurrentUser().then(setUser)}
+        onLogin={() => setPage('login')}
+      />
+    );
+  }
+
+  return (
+    <Login
+      onLogin={() => getCurrentUser().then(setUser)}
+      onSignup={() => setPage('signup')}
+    />
+  );
+}
+
+export default App;

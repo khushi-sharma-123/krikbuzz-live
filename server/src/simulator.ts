@@ -4,6 +4,7 @@ import { SIM_BALL_MS, SIM_OVERS } from './config.js';
 import { MatchEngine } from './engine.js';
 import { BALL_COLUMNS, toBallDTO, type BallRow } from './scoreboard.js';
 import { emitBall } from './events.js';
+import { settlePredictionForBall } from './predictions.js';
 
 /**
  * Drives the always-live demo match: stores one ball every SIM_BALL_MS,
@@ -66,33 +67,73 @@ export class Simulator {
     this.engine = this.newEngine(this.teams.a, this.teams.b);
   }
 
-  private async tick(): Promise<void> {
-    if (this.busy || !this.engine) return;
-    this.busy = true;
-    try {
-      const engine = this.engine;
-      const { delivery: d, gameEnded } = engine.next();
-      const seq = this.seq + 1;
-      const { rows } = await pool.query<BallRow>(
-        `insert into balls
-           (match_id, seq, game, innings, over, ball_in_over, batter, bowler,
-            runs_bat, extras, extra_type, wicket, is_legal)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
-         returning ${BALL_COLUMNS}`,
-        [
-          this.matchId, seq, d.game, d.innings, d.over, d.ballInOver, d.batter, d.bowler,
-          d.runsBat, d.extras, d.extraType, d.wicket, d.isLegal,
-        ],
-      );
-      this.seq = seq;
-      emitBall(toBallDTO(this.matchId, rows[0]));
-      if (gameEnded && this.engine === engine) {
-        this.engine = this.newEngine(this.teams.a, this.teams.b);
-      }
-    } catch (err) {
-      this.log.error({ err }, 'simulator tick failed');
-    } finally {
-      this.busy = false;
+ 
+private async tick(): Promise<void> {
+  if (this.busy || !this.engine) return;
+
+  this.busy = true;
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    // Same lock used by prediction submissions.
+    await client.query(
+      'select pg_advisory_xact_lock(hashtext($1)::bigint)',
+      [this.matchId],
+    );
+
+    const engine = this.engine;
+    const { delivery: d, gameEnded } = engine.next();
+    const seq = this.seq + 1;
+
+    const { rows } = await client.query<BallRow>(
+      `insert into balls
+         (match_id, seq, game, innings, over, ball_in_over, batter, bowler,
+          runs_bat, extras, extra_type, wicket, is_legal)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       returning ${BALL_COLUMNS}`,
+      [
+        this.matchId,
+        seq,
+        d.game,
+        d.innings,
+        d.over,
+        d.ballInOver,
+        d.batter,
+        d.bowler,
+        d.runsBat,
+        d.extras,
+        d.extraType,
+        d.wicket,
+        d.isLegal,
+      ],
+    );
+
+    await client.query('COMMIT');
+
+    this.seq = seq;
+
+    const ball = toBallDTO(this.matchId, rows[0]);
+
+    // Publish immediately; prediction scoring runs independently.
+    emitBall(ball);
+
+    void settlePredictionForBall(ball).catch((err) => {
+      this.log.error({ err }, 'prediction scoring failed');
+    });
+
+    if (gameEnded && this.engine === engine) {
+      this.engine = this.newEngine(this.teams.a, this.teams.b);
     }
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    this.log.error({ err }, 'simulator tick failed');
+  } finally {
+    client.release();
+    this.busy = false;
   }
+}
+
 }

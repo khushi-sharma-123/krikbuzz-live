@@ -1,4 +1,6 @@
+import { registerPredictionRoutes } from './predictions.js';
 import type { FastifyInstance } from 'fastify';
+
 import { z } from 'zod';
 import { pool } from './db.js';
 import { requireAdmin } from './auth.js';
@@ -70,6 +72,7 @@ export async function matchRoutes(app: FastifyInstance, sim: Simulator) {
     );
     const matches = await Promise.all(rows.map(async (m) => matchSummary(m, await getScoreboard(m.id))));
     return { matches };
+   
   });
 
   app.get<{ Params: { id: string } }>('/api/matches/:id', async (req, reply) => {
@@ -123,4 +126,6 @@ export async function matchRoutes(app: FastifyInstance, sim: Simulator) {
       return { status: sim.isRunning() ? 'running' : 'stopped', game: sim.currentGame() };
     },
   );
+    // Register prediction and leaderboard endpoints.
+  await registerPredictionRoutes(app, sim);
 }
