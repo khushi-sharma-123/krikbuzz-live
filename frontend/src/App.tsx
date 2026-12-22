@@ -4,6 +4,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
 import CricketBall from './CricketBall';
+import { Activity, Radio, Trophy, Users, Zap } from 'lucide-react';
 
 type Scoreboard = {
   game: number | null;
@@ -440,9 +441,13 @@ function Dashboard({
         </nav>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6">
+      <main className="broadcast-shell mx-auto max-w-[1500px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <section className="flex flex-wrap items-center justify-between gap-3">
           <div>
+            <div className="mb-3 flex items-center gap-2 text-emerald-300/80">
+              <Activity size={15} />
+              <span className="text-[10px] font-bold uppercase tracking-[0.28em]">Krikbuzz sports network</span>
+            </div>
             <p className="text-sm font-medium uppercase tracking-[0.2em] text-green-400">
               Cricket never stops
             </p>
@@ -513,18 +518,30 @@ function Dashboard({
                   )}
                 </div>
 
-                <div className="text-center">
+                <div className="broadcast-score flex flex-col items-center justify-center text-center">
+                  <div className="mb-2 flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-300">
+                    <Radio size={13} className="animate-pulse" />
+                    Live broadcast
+                  </div>
                   <p className="text-xs font-bold uppercase tracking-widest text-gray-400">
                     {match.score.innings
                       ? `Innings ${match.score.innings}`
                       : 'Match score'}
                   </p>
-                  <p className="mt-2 text-5xl font-black tabular-nums sm:text-6xl">
-                    {match.score.runs}
-                    <span className="text-green-400">/{match.score.wickets}</span>
-                  </p>
-                  <p className="mt-2 text-gray-300">
-                    {match.score.overs} overs
+                  <div className="flex items-center justify-center gap-2 sm:gap-4">
+                    <CricketBall />
+                    <div>
+                      <p className="mt-1 text-5xl font-black tabular-nums tracking-tight sm:text-6xl">
+                        {match.score.runs}
+                        <span className="text-green-400">/{match.score.wickets}</span>
+                      </p>
+                      <p className="mt-2 text-sm font-medium text-gray-300">
+                        {match.score.overs} overs
+                      </p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-200/60">
+                    Krikbuzz match centre
                   </p>
                 </div>
 
