@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const baseUrl = (process.env.TEST_BASE_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
+const email = `smoke-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`;
+const password = 'Krikbuzz-Test-2026!';
+let token;
+let matchId = 'demo';
+
+async function request(path, options = {}) {
+  return fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'content-type': 'application/json' } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+}
+
+test('Krikbuzz Live API smoke tests', async (t) => {
+  const health = await request('/api/health');
+  assert.equal(health.status, 200, 'health endpoint should return HTTP 200');
+  assert.deepEqual(await health.json(), { status: 'ok' });
+
+  await t.test('signup creates a fan account and returns a token', async () => {
+    const response = await request('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, name: 'Smoke Test Fan', role: 'admin' }),
+    });
+    assert.equal(response.status, 201);
+    const data = await response.json();
+    assert.ok(data.token, 'signup should return a JWT');
+    assert.equal(data.user.email, email);
+    assert.equal(data.user.role, 'fan', 'public signup must never grant admin role');
+    token = data.token;
+  });
+
+  await t.test('duplicate signup is rejected', async () => {
+    const response = await request('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, name: 'Duplicate' }),
+    });
+    assert.equal(response.status, 409);
+  });
+
+  await t.test('login and authenticated identity work', async () => {
+    const login = await request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(login.status, 200);
+    const data = await login.json();
+    assert.ok(data.token);
+    token = data.token;
+
+    const me = await request('/api/me');
+    assert.equal(me.status, 200);
+    const identity = await me.json();
+    assert.equal(identity.user.email, email);
+    assert.equal(identity.user.role, 'fan');
+  });
+
+  await t.test('invalid credentials and missing authentication are rejected', async () => {
+    const badLogin = await request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password: 'wrong-password' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    const unauthenticated = await fetch(`${baseUrl}/api/me`);
+    assert.equal(unauthenticated.status, 401);
+  });
+
+  await t.test('fan cannot access admin-only route', async () => {
+    const response = await request('/api/admin/ping');
+    assert.equal(response.status, 403);
+  });
+
+  await t.test('match list, detail and ball replay endpoints work', async () => {
+    const list = await request('/api/matches');
+    assert.equal(list.status, 200);
+    const listData = await list.json();
+    assert.ok(Array.isArray(listData.matches));
+    assert.ok(listData.matches.length > 0);
+    assert.ok(listData.matches.some((match) => match.id === matchId));
+
+    const detail = await request(`/api/matches/${matchId}`);
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).match.id, matchId);
+
+    const replay = await request(`/api/matches/${matchId}/balls?since=0&limit=20`);
+    assert.equal(replay.status, 200);
+    const replayData = await replay.json();
+    assert.ok(Array.isArray(replayData.balls));
+    for (let i = 1; i < replayData.balls.length; i++) {
+      assert.ok(replayData.balls[i].seq > replayData.balls[i - 1].seq, 'balls must be in ascending sequence order');
+    }
+
+    const future = await request(`/api/matches/${matchId}/balls?since=999999999`);
+    assert.equal(future.status, 200);
+    assert.deepEqual((await future.json()).balls, []);
+
+    const missing = await request('/api/matches/not-a-real-match');
+    assert.equal(missing.status, 404);
+  });
+
+  await t.test('Ask Match returns stored score facts without requiring an AI call', async () => {
+    const response = await request(`/api/matches/${matchId}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question: 'What is the current score?' }),
+    });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.match(data.answer, /current innings score is/i);
+  });
+});
