@@ -13,7 +13,7 @@ const configured = Boolean(publicKey && privateKey && subject);
 if (configured) webpush.setVapidDetails(subject!, publicKey!, privateKey!);
 
 const subscriptionSchema = z.object({
-  endpoint: z.string().url().max(2048),
+  endpoint: z.string().url().max(2048).refine((value) => value.startsWith('https://'), 'Push endpoint must use HTTPS'),
   expirationTime: z.number().nullable().optional(),
   keys: z.object({
     p256dh: z.string().min(20).max(256),
@@ -24,7 +24,7 @@ const subscribeSchema = z.object({
   matchId: z.string().trim().min(1).max(100),
   subscription: subscriptionSchema,
 });
-const unsubscribeSchema = z.object({ endpoint: z.string().url().max(2048) });
+const unsubscribeSchema = z.object({ endpoint: z.string().url().max(2048).refine((value) => value.startsWith('https://'), 'Push endpoint must use HTTPS') });
 
 export async function pushRoutes(app: FastifyInstance) {
   app.get('/api/push/config', async () => ({
