@@ -95,8 +95,8 @@ self.addEventListener('push', (event) => {
   }
   event.waitUntil(self.registration.showNotification(payload.title || 'Krikbuzz Live', {
     body: payload.body || 'A wicket has fallen!',
-    icon: '/favicon.svg',
-    badge: '/favicon.svg',
+    icon: '/krikbuzz-icon.svg',
+    badge: '/krikbuzz-icon.svg',
     tag: payload.tag || 'krikbuzz-wicket',
     data: { url: payload.url || '/', matchId: payload.matchId, seq: payload.seq },
     vibrate: [200, 100, 200],
