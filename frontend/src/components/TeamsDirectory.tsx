@@ -41,7 +41,7 @@ const teams: Team[] = [
     { name: 'Tamim Iqbal', role: 'Batter', batting: 'Left-hand bat', bowling: '—' },
     { name: 'Najmul Hossain Shanto', role: 'Batter', batting: 'Left-hand bat', bowling: '—' },
     { name: 'Taskin Ahmed', role: 'Bowler', batting: 'Left-hand bat', bowling: 'Right-arm fast' },
-    { name: 'Mustafizur Rahman', role: 'Bowler', batting: 'Left-hand bat', bowling: 'Left-arm fast-medium' },
+    { name: 'Mashrafe Mortaza', role: 'Bowler', batting: 'Right-hand bat', bowling: 'Right-arm fast-medium' },
     { name: 'Mahmudullah', role: 'All-rounder', batting: 'Right-hand bat', bowling: 'Off-break' },
     { name: 'Soumya Sarkar', role: 'All-rounder', batting: 'Left-hand bat', bowling: 'Right-arm medium' },  ]},
   { name: 'England', code: 'gb-eng', flag: 'ENG', players: [
@@ -94,7 +94,7 @@ const teams: Team[] = [
     { name: 'Rachin Ravindra', role: 'All-rounder', batting: 'Left-hand bat', bowling: 'Slow left-arm orthodox' },
     { name: 'Glenn Phillips', role: 'Wicketkeeper batter', batting: 'Right-hand bat', bowling: 'Off-break' },
     { name: 'Tim Southee', role: 'Bowler', batting: 'Right-hand bat', bowling: 'Right-arm fast-medium' },
-    { name: 'Kane Williamson', role: 'Batter', batting: 'Right-hand bat', bowling: 'Off-break' },
+    { name: 'Ish Sodhi', role: 'Bowler', batting: 'Right-hand bat', bowling: 'Leg-break' },
     { name: 'Matt Henry', role: 'Bowler', batting: 'Right-hand bat', bowling: 'Right-arm fast-medium' },  ]},
   { name: 'Pakistan', code: 'pk', flag: 'PAK', players: [
     { name: 'Babar Azam', role: 'Batter', batting: 'Right-hand bat', bowling: 'Right-arm off-break' },
@@ -157,7 +157,7 @@ const teams: Team[] = [
 
     { name: 'Brendan Taylor', role: 'Wicketkeeper batter', batting: 'Right-hand bat', bowling: 'Off-break' },
     { name: 'Hamilton Masakadza', role: 'Batter', batting: 'Right-hand bat', bowling: 'Right-arm medium' },
-    { name: 'Craig Ervine', role: 'Batter', batting: 'Left-hand bat', bowling: 'Off-break' },
+    { name: 'Elton Chigumbura', role: 'All-rounder', batting: 'Right-hand bat', bowling: 'Right-arm medium' },
     { name: 'Regis Chakabva', role: 'Wicketkeeper batter', batting: 'Right-hand bat', bowling: '—' },
     { name: 'Tendai Chatara', role: 'Bowler', batting: 'Right-hand bat', bowling: 'Right-arm fast-medium' },
     { name: 'Kyle Jarvis', role: 'Bowler', batting: 'Right-hand bat', bowling: 'Right-arm fast-medium' },  ]},
