@@ -54,6 +54,16 @@ type Ball = {
   ts: string;
 };
 
+type ChatMessage = {
+  type: 'chat';
+  id: string;
+  matchId: string;
+  userId: string;
+  name: string;
+  text: string;
+  ts: string;
+};
+
 type PredictionBucket = '0-5' | '6-10' | '11+';
 
 type Prediction = {
@@ -86,6 +96,10 @@ function Dashboard({
 }) {
   const [match, setMatch] = useState<Match | null>(null);
   const [balls, setBalls] = useState<Ball[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatText, setChatText] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatError, setChatError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -216,12 +230,21 @@ function Dashboard({
 
       socket.onmessage = (event) => {
         try {
-          const ball: Ball = JSON.parse(event.data);
+          const message = JSON.parse(event.data) as Ball | ChatMessage;
 
+          if (message.type === 'chat') {
+            setChatMessages((previous) =>
+              previous.some((item) => item.id === message.id)
+                ? previous
+                : [...previous, message].slice(-100),
+            );
+            return;
+          }
+
+          const ball = message as Ball;
           if (ball.type !== 'ball' || ball.seq <= lastSeq.current) return;
 
           lastSeq.current = ball.seq;
-
           setBalls((previous) => [ball, ...previous].slice(0, 50));
 
           loadMatch(match!.id).catch(() => {
@@ -324,6 +347,25 @@ function Dashboard({
     predictionOver,
   ]);
 
+  // Load recent chat history for the selected match.
+  useEffect(() => {
+    if (!match) return;
+    let cancelled = false;
+    async function loadChat() {
+      setChatError('');
+      try {
+        const response = await authFetch(`/api/matches/${match!.id}/chat`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message ?? 'Unable to load chat history.');
+        if (!cancelled) setChatMessages(data.messages ?? []);
+      } catch (err) {
+        if (!cancelled) setChatError(err instanceof Error ? err.message : 'Unable to load chat.');
+      }
+    }
+    loadChat();
+    return () => { cancelled = true; };
+  }, [match?.id]);
+
   // Load and periodically refresh the public leaderboard.
   useEffect(() => {
     if (!match) return;
@@ -363,6 +405,42 @@ function Dashboard({
       clearInterval(timer);
     };
   }, [match?.id]);
+
+  async function submitChat(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!match || !chatText.trim() || chatLoading) return;
+    const text = chatText.trim();
+    setChatLoading(true);
+    setChatError('');
+    try {
+      const response = await authFetch(`/api/matches/${match.id}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const messages: Record<string, string> = {
+          message_rejected: data.reason ?? 'Your message was rejected by chat moderation.',
+          moderation_unavailable: 'AI moderation is temporarily unavailable. Please try again.',
+          rate_limit_exceeded: 'You are sending messages too quickly. Wait a few seconds.',
+          too_many_requests: 'You are sending messages too quickly. Wait a few seconds.',
+        };
+        throw new Error(messages[data.error] ?? data.message ?? 'Unable to send your message.');
+      }
+      const saved = data.message as ChatMessage;
+      setChatMessages((previous) =>
+        previous.some((item) => item.id === saved.id)
+          ? previous
+          : [...previous, saved].slice(-100),
+      );
+      setChatText('');
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Unable to send message.');
+    } finally {
+      setChatLoading(false);
+    }
+  }
 
   // Submit a prediction.
   async function submitPrediction() {
@@ -958,6 +1036,40 @@ function Dashboard({
                 </div>
               </section>
             </div>
+
+            {/* Fan chat with AI moderation */}
+            <section className="rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">Community stand</p>
+                  <h3 className="mt-1 text-xl font-black">Live Fan Chat</h3>
+                  <p className="mt-1 text-sm text-gray-400">Messages are checked by AI moderation before they appear.</p>
+                </div>
+                <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-200">AI moderated</span>
+              </div>
+
+              <div aria-live="polite" aria-label="Live chat messages" className="mt-5 max-h-80 min-h-36 space-y-3 overflow-y-auto rounded-xl border border-white/5 bg-black/20 p-4">
+                {chatMessages.length ? chatMessages.map((message) => (
+                  <article key={message.id} className="rounded-lg border border-white/5 bg-white/[0.035] px-3 py-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs font-bold text-emerald-300">{message.name}{message.userId === user.id ? ' · You' : ''}</p>
+                      <time className="text-[10px] text-gray-500">{new Date(message.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+                    </div>
+                    <p className="mt-1 break-words text-sm text-gray-200">{message.text}</p>
+                  </article>
+                )) : (
+                  <p className="py-8 text-center text-sm text-gray-500">No messages yet. Start the conversation!</p>
+                )}
+              </div>
+
+              <form onSubmit={submitChat} className="mt-4 flex flex-col gap-3 sm:flex-row">
+                <label className="sr-only" htmlFor="fan-chat-message">Your message</label>
+                <input id="fan-chat-message" value={chatText} onChange={(event) => setChatText(event.target.value)} maxLength={500} placeholder="Share your thoughts about the match..." className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none placeholder:text-gray-500 focus:border-emerald-400" />
+                <button type="submit" disabled={chatLoading || !chatText.trim()} className="rounded-xl bg-emerald-500 px-6 py-3 text-sm font-black text-[#04130d] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">{chatLoading ? 'Checking & sending...' : 'Send message'}</button>
+              </form>
+              {chatError && <p role="alert" className="mt-3 text-sm text-red-300">{chatError}</p>}
+              <p className="mt-2 text-[11px] text-gray-500">Be respectful. Each fan can send up to 5 messages every 10 seconds.</p>
+            </section>
           </>
         )}
 
