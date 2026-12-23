@@ -23,7 +23,7 @@ async function moderateWithGroq(text: string): Promise<ModerationResult> {
       'content-type': 'application/json',
     },
     body: JSON.stringify({
-      model: process.env.GROQ_MODERATION_MODEL ?? 'llama-3.3-70b-versatile',
+      model: process.env.GROQ_MODERATION_MODEL ?? 'openai/gpt-oss-120b',
       temperature: 0,
       max_tokens: 80,
       response_format: { type: 'json_object' },
