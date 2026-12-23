@@ -1078,60 +1078,77 @@ function Dashboard({
               </div>
             </section>
 
-            {/* Broadcast player and commentary desk */}
-            <section className="broadcast-desk grid gap-4 lg:grid-cols-[1.05fr_1.4fr]">
-              <div className="broadcast-panel rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-3">
+            {/* Broadcast insights: compact player cards and animated commentary timeline */}
+            <section className="grid gap-4 xl:grid-cols-[0.82fr_1.5fr]">
+              <div className="relative overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-br from-[#102b2b] via-[#101d2a] to-[#0b1723] p-5 sm:p-6">
+                <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-emerald-400/10 blur-3xl" />
+                <div className="relative flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">On the field</p>
-                    <h3 className="mt-1 text-lg font-black">Player spotlight</h3>
+                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">Players in action</p>
+                    <h3 className="mt-1 text-lg font-black text-white">At the crease</h3>
                   </div>
-                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-300">Recent feed</span>
+                  <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-200">Live stats</span>
                 </div>
                 {balls[0] ? (
-                  <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                    <div className="player-spotlight rounded-xl border border-white/10 bg-gradient-to-br from-emerald-400/10 to-transparent p-4">
-                      <div className="flex items-center gap-2 text-emerald-300"><UserRound size={16}/><span className="text-[10px] font-bold uppercase tracking-widest">Batter</span></div>
-                      <p className="mt-3 truncate text-lg font-black text-white">{balls[0].batter}</p>
-                      <p className="mt-1 text-xs text-gray-400">Last recorded delivery: {balls[0].runs} run(s)</p>
+                  <div className="relative mt-5 space-y-3">
+                    <div className="group flex items-center gap-3 rounded-xl border border-emerald-300/15 bg-black/20 p-3 transition duration-300 hover:-translate-y-1 hover:border-emerald-300/40 hover:bg-emerald-300/[0.06]">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-300/15 text-xl">🏏</div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[9px] font-black uppercase tracking-[0.18em] text-emerald-300">Batter</p>
+                        <p className="mt-1 truncate text-base font-black text-white">{balls[0].batter}</p>
+                        <p className="text-[11px] text-gray-400">Last delivery · {balls[0].runs} run(s)</p>
+                      </div>
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-300" />
                     </div>
-                    <div className="player-spotlight rounded-xl border border-white/10 bg-gradient-to-br from-sky-400/10 to-transparent p-4">
-                      <div className="flex items-center gap-2 text-sky-300"><Target size={16}/><span className="text-[10px] font-bold uppercase tracking-widest">Bowler</span></div>
-                      <p className="mt-3 truncate text-lg font-black text-white">{balls[0].bowler}</p>
-                      <p className="mt-1 text-xs text-gray-400">Latest over: {balls[0].over + 1}</p>
+                    <div className="group flex items-center gap-3 rounded-xl border border-sky-300/15 bg-black/20 p-3 transition duration-300 hover:-translate-y-1 hover:border-sky-300/40 hover:bg-sky-300/[0.06]">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-300/15 text-xl">🔴</div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[9px] font-black uppercase tracking-[0.18em] text-sky-300">Bowler</p>
+                        <p className="mt-1 truncate text-base font-black text-white">{balls[0].bowler}</p>
+                        <p className="text-[11px] text-gray-400">Latest recorded over · {balls[0].over + 1}</p>
+                      </div>
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-sky-300" />
                     </div>
+                    <p className="pt-1 text-[10px] leading-relaxed text-gray-500">Player names are based on recorded deliveries. Detailed batting and bowling figures appear when available in the score feed.</p>
                   </div>
                 ) : (
-                  <div className="mt-5 rounded-xl border border-dashed border-white/10 p-5 text-sm text-gray-400">Player details will appear after the first delivery.</div>
+                  <div className="relative mt-5 rounded-xl border border-dashed border-white/10 bg-black/15 p-5 text-sm text-gray-400">Player spotlight will activate when the first delivery arrives.</div>
                 )}
-                <p className="mt-3 text-[11px] leading-relaxed text-gray-500">Player names are taken from the live ball feed. Full innings player totals can be added when the API exposes batting and bowling scorecards.</p>
               </div>
 
-              <div className="broadcast-panel rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
-                <div className="flex items-center justify-between gap-3">
+              <div className="relative overflow-hidden rounded-2xl border border-sky-300/15 bg-gradient-to-br from-[#111f30] via-[#101b29] to-[#0b1723] p-5 sm:p-6">
+                <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-sky-400/10 blur-3xl" />
+                <div className="relative flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">Live from the middle</p>
-                    <h3 className="mt-1 text-lg font-black">Commentary desk</h3>
+                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-sky-300">Ball-by-ball action</p>
+                    <h3 className="mt-1 text-lg font-black text-white">The commentary feed</h3>
                   </div>
-                  <div className="flex items-center gap-3"><button type="button" onClick={() => { if (voiceCommentary) window.speechSynthesis?.cancel(); setVoiceCommentary(v => !v); }} disabled={!('speechSynthesis' in window)} aria-pressed={voiceCommentary} className="flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-[10px] font-bold uppercase text-emerald-200 disabled:opacity-40">{voiceCommentary ? <Volume2 size={13}/> : <VolumeX size={13}/>} {voiceCommentary ? 'Voice on' : 'Voice off'}</button><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400"><Clock3 size={13}/> Ball updates</span></div>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => { if (voiceCommentary) window.speechSynthesis?.cancel(); setVoiceCommentary(v => !v); }} disabled={!('speechSynthesis' in window)} aria-pressed={voiceCommentary} className="flex items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1.5 text-[10px] font-bold uppercase text-sky-200 transition hover:bg-sky-300/20 disabled:opacity-40">{voiceCommentary ? <Volume2 size={13}/> : <VolumeX size={13}/>} {voiceCommentary ? 'Voice on' : 'Voice off'}</button>
+                    <span className="hidden items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500 sm:flex"><Clock3 size={13}/> Latest first</span>
+                  </div>
                 </div>
                 {balls.length ? (
-                  <div className="mt-5 space-y-3">
-                    {balls.slice(0, 3).map((ball, index) => (
-                      <article key={ball.seq} className="commentary-line flex gap-3 rounded-xl border border-white/5 bg-white/[0.035] p-3">
-                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-black ${ball.wicket ? 'bg-red-500/20 text-red-300' : ball.runs >= 4 ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/10 text-white'}`}>{ball.label}</div>
+                  <div className="relative mt-5 space-y-2.5">
+                    <div className="absolute bottom-5 left-[19px] top-5 w-px bg-gradient-to-b from-sky-300/60 via-sky-300/20 to-transparent" />
+                    {balls.slice(0, 4).map((ball, index) => (
+                      <article key={ball.seq} className="group relative flex gap-3 rounded-xl border border-white/[0.07] bg-black/20 p-3 transition duration-300 hover:translate-x-1 hover:border-sky-300/30 hover:bg-sky-300/[0.04]">
+                        <div className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-lg transition group-hover:scale-105 ${ball.wicket ? 'bg-red-500/20 text-red-300 ring-1 ring-red-400/30' : ball.runs >= 4 ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/20' : 'bg-slate-700/80 text-white ring-1 ring-white/10'}`}>{ball.wicket ? 'W' : ball.label}</div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                            <span>Innings {ball.innings}</span><span>•</span><span>Over {ball.over + 1}.{ball.ballInOver}</span>{index === 0 && <span className="text-emerald-300">Latest</span>}
+                          <div className="flex flex-wrap items-center gap-2 text-[9px] font-black uppercase tracking-[0.16em] text-gray-500">
+                            <span>INN {ball.innings}</span><span>·</span><span>{ball.over + 1}.{ball.ballInOver}</span>
+                            {index === 0 && <span className="rounded-full bg-sky-300/10 px-2 py-0.5 text-sky-300">Latest</span>}
+                            {ball.wicket && <span className="rounded-full bg-red-400/10 px-2 py-0.5 text-red-300">Wicket</span>}
+                            {!ball.wicket && ball.runs >= 4 && <span className="rounded-full bg-emerald-300/10 px-2 py-0.5 text-emerald-300">Boundary</span>}
                           </div>
-                          <p className="mt-1 text-sm leading-relaxed text-gray-200">{ball.commentary ?? `${ball.batter} scored ${ball.runs} run(s).`}</p>
-                          <p className="mt-1 text-[11px] text-gray-500">{ball.batter} vs {ball.bowler}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-gray-200 sm:text-sm">{ball.commentary ?? `${ball.batter} scored ${ball.runs} run(s).`}</p>
+                          <p className="mt-1 text-[10px] text-gray-500">{ball.batter} vs {ball.bowler}</p>
                         </div>
                       </article>
                     ))}
                   </div>
                 ) : (
-                  <div className="mt-5 flex items-center gap-3 rounded-xl border border-dashed border-white/10 p-5 text-sm text-gray-400"><MessageSquareText size={18}/> Commentary will appear as deliveries arrive.</div>
+                  <div className="relative mt-5 flex min-h-32 items-center justify-center rounded-xl border border-dashed border-white/10 bg-black/15 p-5 text-center text-sm text-gray-400"><MessageSquareText size={18} className="mr-2 text-sky-300"/> Commentary will appear as deliveries arrive.</div>
                 )}
               </div>
             </section>
