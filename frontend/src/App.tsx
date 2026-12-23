@@ -54,6 +54,8 @@ type Ball = {
   ts: string;
 };
 
+type CommentaryMessage = { type: 'commentary'; matchId: string; seq: number; commentary: string };
+
 type ChatMessage = {
   type: 'chat';
   id: string;
@@ -97,6 +99,10 @@ function Dashboard({
   const [match, setMatch] = useState<Match | null>(null);
   const [balls, setBalls] = useState<Ball[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [askQuestion, setAskQuestion] = useState('');
+  const [askAnswer, setAskAnswer] = useState('');
+  const [askLoading, setAskLoading] = useState(false);
+  const [askError, setAskError] = useState('');
   const [chatText, setChatText] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -230,7 +236,12 @@ function Dashboard({
 
       socket.onmessage = (event) => {
         try {
-          const message = JSON.parse(event.data) as Ball | ChatMessage;
+          const message = JSON.parse(event.data) as Ball | ChatMessage | CommentaryMessage;
+
+          if (message.type === 'commentary') {
+            setBalls((previous) => previous.map((item) => item.seq === message.seq ? { ...item, commentary: message.commentary } : item));
+            return;
+          }
 
           if (message.type === 'chat') {
             setChatMessages((previous) =>
@@ -439,6 +450,28 @@ function Dashboard({
       setChatError(err instanceof Error ? err.message : 'Unable to send message.');
     } finally {
       setChatLoading(false);
+    }
+  }
+
+  async function submitAsk(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!match || !askQuestion.trim() || askLoading) return;
+    setAskLoading(true);
+    setAskError('');
+    setAskAnswer('');
+    try {
+      const response = await authFetch(`/api/matches/${match.id}/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: askQuestion.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Unable to answer your question.');
+      setAskAnswer(data.answer);
+    } catch (err) {
+      setAskError(err instanceof Error ? err.message : 'Ask Match failed.');
+    } finally {
+      setAskLoading(false);
     }
   }
 
@@ -1036,6 +1069,20 @@ function Dashboard({
                 </div>
               </section>
             </div>
+
+            {/* Ask Match: answers grounded in stored match data */}
+            <section className="rounded-2xl border border-sky-200/10 bg-[#101a27] p-5 sm:p-6">
+              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-sky-300">AI match intelligence</p>
+              <h3 className="mt-1 text-xl font-black">Ask Match</h3>
+              <p className="mt-1 text-sm text-gray-400">Ask about the current score and recent deliveries. Answers use recorded match data only.</p>
+              <form onSubmit={submitAsk} className="mt-4 flex flex-col gap-3 sm:flex-row">
+                <label className="sr-only" htmlFor="ask-match-question">Ask a question about the match</label>
+                <input id="ask-match-question" value={askQuestion} onChange={(event) => setAskQuestion(event.target.value)} maxLength={500} placeholder="e.g. Who bowled the latest over?" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none placeholder:text-gray-500 focus:border-sky-400" />
+                <button type="submit" disabled={askLoading || askQuestion.trim().length < 3} className="rounded-xl bg-sky-400 px-6 py-3 text-sm font-black text-[#06111c] transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50">{askLoading ? 'Thinking...' : 'Ask AI'}</button>
+              </form>
+              {askAnswer && <div aria-live="polite" className="mt-4 rounded-xl border border-sky-300/15 bg-sky-300/[0.06] p-4"><p className="text-xs font-bold uppercase tracking-wider text-sky-300">Match answer</p><p className="mt-2 text-sm leading-relaxed text-gray-100">{askAnswer}</p></div>}
+              {askError && <p role="alert" className="mt-3 text-sm text-red-300">{askError}</p>}
+            </section>
 
             {/* Fan chat with AI moderation */}
             <section className="rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
