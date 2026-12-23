@@ -92,7 +92,7 @@ async function loadCurrentMatches(apiKey: string) {
 }
 
 export async function cricketProviderRoutes(app: FastifyInstance) {
-  app.get('/api/cricket/matches', async (_request, reply) => {
+  app.get('/api/cricket/matches', async (request, reply) => {
     const apiKey = process.env.CRICKETDATA_API_KEY;
     if (!apiKey) {
       return reply.code(503).send({ error: 'cricket_provider_not_configured' });
