@@ -721,3 +721,46 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: rgba(85,230,176,.07);
 }
 #match-centre, #teams-directory, #predictions, #leaderboard, #ai-studio, #fan-chat { scroll-margin-top: 96px; }
+
+
+/* ===== EMERALD AMBIENT GLOW · CINEMATIC BACKDROP ===== */
+.broadcast-app {
+  background-color: #050d0b;
+  background-image:
+    linear-gradient(180deg, rgba(3, 12, 9, .42) 0%, rgba(4, 13, 12, .72) 48%, rgba(4, 11, 16, .94) 100%),
+    url("https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=2200&q=88");
+  background-position: center top;
+  background-size: cover;
+  background-attachment: fixed;
+}
+.broadcast-app::before {
+  inset: -30%;
+  background:
+    radial-gradient(ellipse at 18% 22%, rgba(27, 180, 105, .34) 0%, rgba(27, 180, 105, .12) 24%, transparent 48%),
+    radial-gradient(ellipse at 78% 34%, rgba(81, 151, 72, .22) 0%, transparent 38%),
+    radial-gradient(ellipse at 52% 82%, rgba(13, 116, 83, .22) 0%, transparent 43%),
+    radial-gradient(ellipse at 90% 90%, rgba(22, 92, 107, .13) 0%, transparent 35%);
+  filter: blur(54px);
+  opacity: .9;
+  animation: emerald-atmosphere-drift 19s ease-in-out infinite alternate;
+}
+.broadcast-app::after {
+  opacity: .2;
+  background:
+    radial-gradient(ellipse at 25% 25%, rgba(134, 239, 172, .11), transparent 34%),
+    linear-gradient(112deg, transparent 18%, rgba(110, 231, 183, .09) 36%, transparent 51%),
+    linear-gradient(248deg, transparent 38%, rgba(74, 222, 128, .08) 54%, transparent 68%);
+  background-size: 100% 100%, 180% 100%, 160% 100%;
+  animation: floodlight-sweep 22s linear infinite;
+}
+@keyframes emerald-atmosphere-drift {
+  0% { transform: translate3d(-2%, -1%, 0) scale(.96); opacity: .68; }
+  50% { transform: translate3d(2%, 1%, 0) scale(1.04); opacity: .96; }
+  100% { transform: translate3d(-1%, 2%, 0) scale(1); opacity: .78; }
+}
+@media (max-width: 700px) {
+  .broadcast-app { background-attachment: scroll; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .broadcast-app::before, .broadcast-app::after { animation: none !important; }
+}
