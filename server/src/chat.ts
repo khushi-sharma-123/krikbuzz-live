@@ -56,7 +56,7 @@ async function moderateWithGroq(text: string): Promise<ModerationResult> {
 export async function registerChatRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>(
     '/api/matches/:id/chat',
-    { preHandler: authenticate, config: { rateLimit: { max: 5, timeWindow: '10 seconds', keyGenerator: (req) => req.user.sub } } },
+    { preHandler: authenticate, config: { rateLimit: { max: 5, timeWindow: '10 seconds', keyGenerator: (req) => req.headers.authorization ?? req.ip } } },
     async (req, reply) => {
       const parsed = bodySchema.safeParse(req.body);
       if (!parsed.success) {
