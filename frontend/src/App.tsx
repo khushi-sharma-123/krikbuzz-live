@@ -154,10 +154,10 @@ function Dashboard({
     return () => { cancelled = true; };
   }, []);
 
-  function decodeVapidKey(value: string): Uint8Array {
+  function decodeVapidKey(value: string): ArrayBuffer {
     const padding = '='.repeat((4 - value.length % 4) % 4);
     const raw = window.atob((value + padding).replace(/-/g, '+').replace(/_/g, '/'));
-    return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+    return Uint8Array.from(raw, (character) => character.charCodeAt(0)).buffer as ArrayBuffer;
   }
 
   async function toggleWicketAlerts() {
