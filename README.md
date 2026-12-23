@@ -104,7 +104,7 @@ npm install
 npm run dev
 ~~~
 
-Open the local URL printed by Vite (normally http://localhost:5173). The Vite development server proxies /api and /ws requests to the backend on port 3000.
+Open the local URL printed by Vite (normally http://localhost:5173). The Vite development server proxies /api and /ws requests to the backend on port 3000. The app registers a service worker, caches the app shell and latest match/ball responses for offline viewing, and can be installed from a supported browser's install prompt or menu. Load the match while online at least once before testing its saved scorecard offline.
 
 ## Useful commands
 
