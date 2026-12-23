@@ -9,6 +9,7 @@ import { matchRoutes } from './matches.js';
 import { Simulator } from './simulator.js';
 import websocket from '@fastify/websocket';
 import { wsHub } from './ws.js';
+import { initRedisEvents } from './events.js';
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret || jwtSecret.length < 32) {
@@ -47,6 +48,9 @@ await app.register(async (instance) => matchRoutes(instance, sim));
 
 await app.register(websocket, { options: { maxPayload: 1024 } });
 await app.register(wsHub);
+
+// Connect Redis after the WebSocket hub has subscribed to the local event bus.
+await initRedisEvents(app);
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: '0.0.0.0' });
