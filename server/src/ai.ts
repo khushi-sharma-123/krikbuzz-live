@@ -19,7 +19,7 @@ async function groq(prompt: string, maxTokens = 120): Promise<string> {
       max_tokens: maxTokens,
       messages: [{ role: 'system', content: 'You are the concise AI assistant for a live cricket match centre. Use only the factual data supplied in the user message. Never invent players, scores, events, records, or statistics. If the data does not contain the answer, clearly say: "I cannot verify that from the available match data."' }, { role: 'user', content: prompt }],
     }),
-    signal: AbortSignal.timeout(7000),
+    signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error(`Groq returned HTTP ${response.status}`);
   const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
@@ -91,10 +91,36 @@ export async function registerAiRoutes(app: FastifyInstance) {
         recentDeliveries: recent.rows.reverse(),
       };
 
+      const question = parsed.data.question.toLowerCase();
+      const latestDelivery = recent.rows[0] as { batter?: string; bowler?: string; runs_bat?: number; extras?: number; wicket?: boolean; over_number?: number; ball_in_over?: number } | undefined;
+
+      // Answer questions that can be resolved exactly from stored data without
+      // asking the model to guess or spending an AI request.
+      if (/who will win|who is going to win|predict.*winner|winner of this match/.test(question)) {
+        return { answer: 'I cannot predict the winner. The match is still being played, and the available ball data cannot establish a future result.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/who won the toss|toss winner|who has won the toss/.test(question)) {
+        return { answer: 'I cannot verify the toss result because toss information is not stored in the available match data.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/current score|score right now|how many runs|total runs/.test(question)) {
+        const s = facts.currentScore as { runs: number; wickets: number; legal_balls: number };
+        return { answer: `The current innings score is ${s.runs}/${s.wickets} after ${Math.floor(s.legal_balls / 6)}.${s.legal_balls % 6} overs.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/how many wickets|wickets fallen|number of wickets/.test(question)) {
+        const s = facts.currentScore as { wickets: number };
+        return { answer: `${s.wickets} wicket(s) have fallen in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/who bowled|latest bowler|last bowler/.test(question) && latestDelivery?.bowler) {
+        return { answer: `${latestDelivery.bowler} bowled the latest recorded delivery.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/who faced|who batted|latest batter|striker/.test(question) && latestDelivery?.batter) {
+        return { answer: `${latestDelivery.batter} faced the latest recorded delivery.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
       try {
         const answer = await groq(
           `Answer this fan's question using only the match facts below. If the facts do not contain the answer, say you cannot verify it from the available match data. Do not use outside cricket knowledge to guess.\nQuestion: ${parsed.data.question}\nMatch facts: ${JSON.stringify(facts)}`,
-          220,
+          300,
         );
         return { answer, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       } catch (error) {
