@@ -1,6 +1,6 @@
 const STATIC_CACHE = 'krikbuzz-static-v1';
 const SCORE_CACHE = 'krikbuzz-scorecards-v1';
-const APP_SHELL = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest'];
+const APP_SHELL = ['/', '/index.html', '/krikbuzz-icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
