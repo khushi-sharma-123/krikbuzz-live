@@ -43,6 +43,21 @@ type Match = {
   score: Scoreboard;
 };
 
+type ProviderMatch = {
+  id: string;
+  name: string;
+  matchType: string | null;
+  status: string;
+  venue: string | null;
+  date: string | null;
+  teams: string[];
+  teamInfo: { name: string; shortname?: string; img?: string }[];
+  score: { r?: number; w?: number; o?: number; inning?: string }[];
+  ballByBallEnabled: boolean;
+  matchStarted: boolean;
+  matchEnded: boolean;
+};
+
 type Ball = {
   type: 'ball';
   matchId: string;
@@ -116,6 +131,10 @@ function Dashboard({
   const [chatError, setChatError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [providerMatches, setProviderMatches] = useState<ProviderMatch[]>([]);
+  const [providerLoading, setProviderLoading] = useState(true);
+  const [providerError, setProviderError] = useState('');
+  const [providerCachedAt, setProviderCachedAt] = useState<string | null>(null);
 
   const [connection, setConnection] = useState<
     'connecting' | 'live' | 'reconnecting'
@@ -172,6 +191,32 @@ function Dashboard({
     setInstallMessage(choice.outcome === 'accepted' ? 'Krikbuzz Live installation started.' : 'Installation was cancelled.');
     setInstallPrompt(null);
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProviderMatches() {
+      try {
+        const response = await fetch('/api/cricket/matches');
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error === 'cricket_provider_not_configured'
+            ? 'Cricket data API key is not configured on the server.'
+            : 'Live provider matches are temporarily unavailable.');
+        }
+        if (!cancelled) {
+          setProviderMatches(data.matches ?? []);
+          setProviderCachedAt(data.cachedAt ?? null);
+          setProviderError('');
+        }
+      } catch (err) {
+        if (!cancelled) setProviderError(err instanceof Error ? err.message : 'Unable to load provider matches.');
+      } finally {
+        if (!cancelled) setProviderLoading(false);
+      }
+    }
+    loadProviderMatches();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -733,6 +778,53 @@ function Dashboard({
             )}
           </div>
         )}
+        <section id="provider-matches" className="scroll-mt-24 space-y-4 rounded-2xl border border-sky-300/15 bg-[#101a27] p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-sky-300">External cricket data</p>
+              <h2 className="mt-1 text-xl font-black sm:text-2xl">Live & recent matches</h2>
+              <p className="mt-1 text-sm text-gray-400">Match listings and score summaries from CricketData.org. Provider updates may be delayed.</p>
+            </div>
+            <div className="text-right">
+              <span className="inline-flex rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-200">Provider feed</span>
+              {providerCachedAt && <p className="mt-2 text-[10px] text-gray-500">Cached {new Date(providerCachedAt).toLocaleString()}</p>}
+            </div>
+          </div>
+          {providerLoading ? (
+            <p className="rounded-xl border border-white/5 bg-black/20 p-4 text-sm text-gray-400">Loading provider matches...</p>
+          ) : providerError ? (
+            <p role="status" className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm text-amber-200">{providerError} The demo match centre below remains available.</p>
+          ) : providerMatches.length === 0 ? (
+            <p className="rounded-xl border border-white/5 bg-black/20 p-4 text-sm text-gray-400">No current matches were returned by the provider.</p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {providerMatches.map((item) => (
+                <article key={item.id} className="rounded-xl border border-white/10 bg-black/20 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-sm font-bold leading-snug text-white">{item.name}</p>
+                    <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-bold uppercase ${item.matchEnded ? 'bg-white/10 text-gray-300' : item.matchStarted ? 'bg-emerald-300/10 text-emerald-200' : 'bg-sky-300/10 text-sky-200'}`}>
+                      {item.matchEnded ? 'Completed' : item.matchStarted ? 'Started' : 'Upcoming'}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-[11px] text-gray-500">{[item.matchType?.toUpperCase(), item.venue, item.date].filter(Boolean).join(' · ')}</p>
+                  <div className="mt-3 space-y-2">
+                    {item.score.length ? item.score.map((innings, index) => (
+                      <div key={`${item.id}-score-${index}`} className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.035] px-3 py-2">
+                        <span className="min-w-0 truncate text-xs text-gray-300">{innings.inning ?? item.teams[index] ?? `Innings ${index + 1}`}</span>
+                        <strong className="shrink-0 text-sm tabular-nums text-white">{innings.r ?? 0}/{innings.w ?? 0} <span className="text-[10px] font-medium text-gray-400">({innings.o ?? 0} ov)</span></strong>
+                      </div>
+                    )) : <p className="text-xs text-gray-500">Score not available yet.</p>}
+                  </div>
+                  <p className="mt-3 text-xs font-medium text-gray-300">{item.status}</p>
+                  <p className="mt-2 text-[10px] ${item.ballByBallEnabled ? 'text-emerald-300' : 'text-gray-500'}">
+                    {item.ballByBallEnabled ? 'Ball-by-ball data is flagged as available' : 'Score summary only · ball-by-ball not enabled for this match'}
+                  </p>
+                </article>
+              ))}
+            </div>
+          )}
+          <p className="text-[10px] leading-relaxed text-gray-500">This provider panel is separate from the simulator-backed interactive match centre. It does not generate artificial deliveries or affect predictions.</p>
+        </section>
         <TeamsDirectory />
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/20 bg-[#101a27] p-4 sm:p-5">
           <div className="flex items-start gap-3">
