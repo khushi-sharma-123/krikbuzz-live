@@ -11,7 +11,7 @@
   "theme_color": "#07130f",
   "icons": [
     {
-      "src": "/favicon.svg",
+      "src": "/krikbuzz-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
