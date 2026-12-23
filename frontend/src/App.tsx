@@ -11,7 +11,7 @@ import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
 import CricketBall from './CricketBall';
 import TeamsDirectory from './components/TeamsDirectory';
-import { Activity, Radio, UserRound, Target, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
+import { Activity, Radio, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
 
 type Scoreboard = {
   game: number | null;
