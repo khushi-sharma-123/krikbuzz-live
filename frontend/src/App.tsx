@@ -685,6 +685,13 @@ function Dashboard({
             <span className="text-green-400">KRiK</span>BUZZ LIVE
           </h1>
 
+          <div className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
+            <a className="kb-nav-link" href="#match-centre">Live centre</a>
+            <a className="kb-nav-link" href="#teams-directory">Teams</a>
+            <a className="kb-nav-link" href="#predictions">Predictions</a>
+            <a className="kb-nav-link" href="#ai-studio">AI studio</a>
+            <a className="kb-nav-link" href="#fan-chat">Fan zone</a>
+          </div>
           <div className="flex items-center gap-3">
             <div className="hidden text-right sm:block">
               <p className="text-sm font-semibold">{user.name}</p>
@@ -792,7 +799,7 @@ function Dashboard({
           </section>
         ) : (
           <>
-            <section className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#142b2a] to-[#101a27] shadow-xl">
+            <section id="match-centre" className="scroll-mt-24 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#142b2a] to-[#101a27] shadow-xl">
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-4 sm:px-8">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-green-400">
@@ -964,7 +971,7 @@ function Dashboard({
             </section>
 
             {/* Prediction section */}
-            <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="predictions" className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-green-400">
@@ -1069,7 +1076,7 @@ function Dashboard({
             </section>
 
             {/* Leaderboard */}
-            <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="leaderboard" className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-green-400">
@@ -1242,7 +1249,7 @@ function Dashboard({
             </div>
 
             {/* AI innings summary: generated only from persisted delivery data */}
-            <section className="rounded-2xl border border-amber-200/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="ai-studio" className="scroll-mt-24 rounded-2xl border border-amber-200/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-300">AI match intelligence</p>
@@ -1287,7 +1294,7 @@ function Dashboard({
             </section>
 
             {/* Fan chat with AI moderation */}
-            <section className="rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="fan-chat" className="scroll-mt-24 rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">Community stand</p>
