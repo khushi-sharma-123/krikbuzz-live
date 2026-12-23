@@ -43,6 +43,19 @@ type Match = {
   score: Scoreboard;
 };
 
+function teamFlag(team: string): string {
+  const value = team.toLowerCase().replace(/[^a-z]/g, '');
+  const flags: Record<string, string> = {
+    india: '🇮🇳', australia: '🇦🇺', england: '🏴', pakistan: '🇵🇰',
+    newzealand: '🇳🇿', southafrica: '🇿🇦', srilanka: '🇱🇰',
+    bangladesh: '🇧🇩', afghanistan: '🇦🇫', westindies: '🏏',
+    ireland: '🇮🇪', zimbabwe: '🇿🇼', nepal: '🇳🇵',
+    netherlands: '🇳🇱', usa: '🇺🇸', unitedstates: '🇺🇸',
+    thailand: '🇹🇭', philippines: '🇵🇭', singapore: '🇸🇬',
+  };
+  return flags[value] ?? '🏏';
+}
+
 type ProviderMatch = {
   id: string;
   name: string;
@@ -135,7 +148,7 @@ function Dashboard({
   const [providerLoading, setProviderLoading] = useState(true);
   const [providerError, setProviderError] = useState('');
   const [providerCachedAt, setProviderCachedAt] = useState<string | null>(null);
-  const [providerFilter, setProviderFilter] = useState<'live' | 'upcoming' | 'completed' | 'all'>('live');
+  const [providerFilter, setProviderFilter] = useState<'live' | 'upcoming' | 'completed' | 'all'>('all');
   const [selectedProviderMatch, setSelectedProviderMatch] = useState<ProviderMatch | null>(null);
   const [showAllProviderMatches, setShowAllProviderMatches] = useState(false);
 
@@ -787,6 +800,7 @@ function Dashboard({
               <p className="text-[10px] font-black uppercase tracking-[0.2em] text-sky-300">CricketData.org · external feed</p>
               <h2 className="mt-1 text-lg font-black sm:text-xl">Match centre</h2>
               <p className="mt-1 text-xs text-gray-400">Provider scorecards · updates may be delayed</p>
+              <p className="mt-1 text-[11px] text-sky-200/80">Your simulator match is shown separately below. The Live filter counts only matches currently marked live by CricketData.org.</p>
             </div>
             <div className="flex items-center gap-2">
               {providerCachedAt && <span className="hidden text-[10px] text-gray-500 sm:inline">Updated {new Date(providerCachedAt).toLocaleTimeString()}</span>}
@@ -983,13 +997,16 @@ function Dashboard({
 
               <div className="grid gap-8 p-6 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:p-10">
                 <div className="text-center sm:text-left">
-                  <p className="text-sm text-gray-400">TEAM A</p>
-                  <h3 className="mt-2 text-3xl font-black sm:text-4xl">
-                    {match.teamA}
-                  </h3>
-                  {match.battingTeam === match.teamA && (
-                    <p className="mt-2 text-sm text-green-400">Batting now</p>
-                  )}
+                  <p className="text-xs font-bold uppercase tracking-widest text-gray-400">TEAM A</p>
+                  <div className="mt-2 flex items-center justify-center gap-3 sm:justify-start">
+                    <span className="text-4xl" role="img" aria-label={`${match.teamA} flag`}>{teamFlag(match.teamA)}</span>
+                    <h3 className="text-3xl font-black sm:text-4xl">{match.teamA}</h3>
+                  </div>
+                  {match.battingTeam === match.teamA ? (
+                    <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-xs font-bold text-emerald-200"><span aria-hidden="true">🏏</span> BATTING</p>
+                  ) : match.battingTeam === match.teamB ? (
+                    <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1.5 text-xs font-bold text-sky-200"><span aria-hidden="true">🔴</span> BOWLING</p>
+                  ) : <p className="mt-3 text-xs text-gray-500">Toss / innings not set</p>}
                 </div>
 
                 <div className="broadcast-score flex flex-col items-center justify-center text-center">
@@ -1015,18 +1032,21 @@ function Dashboard({
                     </div>
                   </div>
                   <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-200/60">
-                    Krikbuzz match centre
+                    DEMO MATCH · SIMULATOR FEED
                   </p>
                 </div>
 
                 <div className="text-center sm:text-right">
-                  <p className="text-sm text-gray-400">TEAM B</p>
-                  <h3 className="mt-2 text-3xl font-black sm:text-4xl">
-                    {match.teamB}
-                  </h3>
-                  {match.battingTeam === match.teamB && (
-                    <p className="mt-2 text-sm text-green-400">Batting now</p>
-                  )}
+                  <p className="text-xs font-bold uppercase tracking-widest text-gray-400">TEAM B</p>
+                  <div className="mt-2 flex items-center justify-center gap-3 sm:justify-end">
+                    <h3 className="text-3xl font-black sm:text-4xl">{match.teamB}</h3>
+                    <span className="text-4xl" role="img" aria-label={`${match.teamB} flag`}>{teamFlag(match.teamB)}</span>
+                  </div>
+                  {match.battingTeam === match.teamB ? (
+                    <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-xs font-bold text-emerald-200"><span aria-hidden="true">🏏</span> BATTING</p>
+                  ) : match.battingTeam === match.teamA ? (
+                    <p className="mt-3 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1.5 text-xs font-bold text-sky-200"><span aria-hidden="true">🔴</span> BOWLING</p>
+                  ) : <p className="mt-3 text-xs text-gray-500">Toss / innings not set</p>}
                 </div>
               </div>
 
