@@ -15,6 +15,7 @@ A full-stack live cricket match centre with real-time ball updates, fan predicti
 - Asynchronous AI commentary with factual local fallback.
 - Ask Match answers grounded in stored match data.
 - Admin simulator controls and manual scoring.
+- Browser push notifications for wicket alerts, backed by persisted subscriptions and a service worker.
 - Responsive React interface and admin scoring console.
 
 ## Tech stack
@@ -70,6 +71,10 @@ GROQ_AI_MODEL=openai/gpt-oss-120b
 SIM_AUTOSTART=true
 SIM_OVERS=5
 SIM_BALL_MS=2000
+# Optional: configure browser push notifications (generate with: npx web-push generate-vapid-keys)
+# VAPID_PUBLIC_KEY=your-public-key
+# VAPID_PRIVATE_KEY=your-private-key
+# VAPID_SUBJECT=mailto:admin@example.com
 ~~~
 
 The database schema is initialized by the server at startup. If admin credentials are configured, the matching account is created or updated with the admin role at startup. Keep these credentials private.
@@ -122,6 +127,9 @@ Run commands from the relevant directory.
 | POST | /api/auth/signup | Register a fan |
 | POST | /api/auth/login | Log in |
 | GET | /api/me | Get authenticated user |
+| GET | /api/push/config | Check whether browser push is configured |
+| POST | /api/push/subscribe | Save an authenticated browser push subscription |
+| DELETE | /api/push/subscribe | Remove the current user's push subscription |
 | GET | /api/matches | List matches and scorecards |
 | GET | /api/matches/:id | Match details |
 | GET | /api/matches/:id/balls?since=SEQ | Replay balls after a sequence |
@@ -145,7 +153,7 @@ From server/:
 npm test
 ~~~
 
-The automated suite covers authentication, admin-only scoring and simulation authorization, match and ball replay APIs, prediction validation and leaderboard, chat validation/history, grounded Ask Match behavior, and ordered WebSocket delivery/reconnect replay.
+The automated suite covers authentication, push configuration and subscription authorization, admin-only scoring and simulation authorization, match and ball replay APIs, prediction validation and leaderboard, chat validation/history, grounded Ask Match behavior, and ordered WebSocket delivery/reconnect replay.
 
 ## Deployment notes
 
@@ -153,7 +161,7 @@ The automated suite covers authentication, admin-only scoring and simulation aut
 - Use managed PostgreSQL and a strong, unique JWT_SECRET of at least 32 characters.
 - For multiple backend instances, configure the same REDIS_URL on every instance to share live ball, chat, and commentary events.
 - Route HTTP /api requests and WebSocket /ws upgrades to the backend. Serve the frontend on the same origin or use a reverse proxy that preserves these paths.
-- Enable HTTPS/WSS in production.
+- Enable HTTPS/WSS in production. Browser push requires HTTPS (localhost is allowed for development) and the VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT environment variables. Generate a key pair with `npx web-push generate-vapid-keys`; keep the private key secret. Users must enable notifications in their browser.
 - Redis Pub/Sub distributes live events but is not a durable message queue. PostgreSQL ball history remains the source for reconnect replay; chat history is read from PostgreSQL.
 - Load-test before making concurrency or availability claims. The automated WebSocket test checks correctness; it does not prove support for 100,000 concurrent connections.
 - Set SIM_AUTOSTART=false when the demo simulator should not start automatically.
