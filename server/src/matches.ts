@@ -1,6 +1,7 @@
 import { registerPredictionRoutes } from './predictions.js';
 import { registerManualScoringRoutes } from './manual-scoring.js';
 import { registerChatRoutes } from './chat.js';
+import { registerAiRoutes } from './ai.js';
 import type { FastifyInstance } from 'fastify';
 
 import { z } from 'zod';
@@ -132,4 +133,5 @@ export async function matchRoutes(app: FastifyInstance, sim: Simulator) {
   await registerPredictionRoutes(app, sim);
   await registerManualScoringRoutes(app, sim);
   await registerChatRoutes(app);
+  await registerAiRoutes(app);
 }
