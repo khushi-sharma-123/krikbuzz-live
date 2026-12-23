@@ -64,14 +64,31 @@ export async function getCurrentUser(): Promise<User> {
     throw new Error('No login session');
   }
 
-  const data = await request<{ user: User }>('/api/me', {
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  try {
+    const data = await request<{ user: User }>('/api/me', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
-  localStorage.setItem('user', JSON.stringify(data.user));
-  return data.user;
+    localStorage.setItem('user', JSON.stringify(data.user));
+    return data.user;
+  } catch (error) {
+    // Permit read-only offline scorecard access using the last signed-in identity.
+    // Never restore admin UI while offline; all privileged actions still require the server.
+    if (!navigator.onLine) {
+      const saved = localStorage.getItem('user');
+      if (saved) {
+        try {
+          const user = JSON.parse(saved) as User;
+          if (user.id && user.email && user.name) return { ...user, role: 'fan' };
+        } catch {
+          localStorage.removeItem('user');
+        }
+      }
+    }
+    throw error;
+  }
 }
 
 export function logout() {
