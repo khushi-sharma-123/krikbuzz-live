@@ -11,6 +11,7 @@ import websocket from '@fastify/websocket';
 import { wsHub } from './ws.js';
 import { initRedisEvents } from './events.js';
 import { pushRoutes } from './push.js';
+import { cricketProviderRoutes } from './cricket-provider.js';
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret || jwtSecret.length < 32) {
@@ -46,6 +47,7 @@ app.addHook('onClose', async () => sim.stop());
 app.get('/api/health', async () => ({ status: 'ok' }));
 await app.register(authRoutes);
 await app.register(pushRoutes);
+await app.register(cricketProviderRoutes);
 await app.register(async (instance) => matchRoutes(instance, sim));
 
 await app.register(websocket, { options: { maxPayload: 1024 } });
