@@ -105,6 +105,44 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.equal(missing.status, 404);
   });
 
+
+  await t.test('prediction validation, authentication and leaderboard work', async () => {
+    const unauthenticated = await fetch(`${baseUrl}/api/matches/${matchId}/predictions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ innings: 1, over: 0, bucket: '0-5' }),
+    });
+    assert.equal(unauthenticated.status, 401);
+
+    const invalidBucket = await request(`/api/matches/${matchId}/predictions`, {
+      method: 'POST',
+      body: JSON.stringify({ innings: 1, over: 0, bucket: '100+' }),
+    });
+    assert.equal(invalidBucket.status, 400);
+
+    const invalidLookup = await request(`/api/matches/${matchId}/predictions/me?game=1&innings=1&over=999`);
+    assert.equal(invalidLookup.status, 400);
+
+    const leaderboard = await fetch(`${baseUrl}/api/matches/${matchId}/leaderboard`);
+    assert.equal(leaderboard.status, 200);
+    assert.ok(Array.isArray((await leaderboard.json()).leaderboard));
+  });
+
+  await t.test('chat history is authenticated and invalid messages are rejected before moderation', async () => {
+    const unauthenticatedHistory = await fetch(`${baseUrl}/api/matches/${matchId}/chat`);
+    assert.equal(unauthenticatedHistory.status, 401);
+
+    const history = await request(`/api/matches/${matchId}/chat`);
+    assert.equal(history.status, 200);
+    assert.ok(Array.isArray((await history.json()).messages));
+
+    const invalidMessage = await request(`/api/matches/${matchId}/chat`, {
+      method: 'POST',
+      body: JSON.stringify({ text: '   ' }),
+    });
+    assert.equal(invalidMessage.status, 400);
+  });
+
   await t.test('Ask Match returns stored score facts without requiring an AI call', async () => {
     const response = await request(`/api/matches/${matchId}/ask`, {
       method: 'POST',
