@@ -968,21 +968,188 @@ function Dashboard({
 }
 
 function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) {
- const [showMatchCentre, setShowMatchCentre] = useState(false);
- const [matchId,setMatchId]=useState('demo'),[status,setStatus]=useState('Ready'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
- if (showMatchCentre) return <Dashboard user={user} onLogout={onLogout} onAdmin={() => setShowMatchCentre(false)} />;
- async function control(action:'start'|'stop'|'reset'){
-  setBusy(true);setNotice('');setError('');
-  try{const response=await authFetch(`/api/matches/${matchId}/simulate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});const data=await response.json();if(!response.ok)throw new Error(data.message??data.error??'Unable to control simulator');setStatus(data.status==='running'?'Simulator running':'Simulator stopped');setNotice(action==='reset'?'New demo game started.':action==='start'?'Live simulation started.':'Live simulation stopped.');}
-  catch(e){setError(e instanceof Error?e.message:'Request failed.')}finally{setBusy(false)}
- }
- return <div className="broadcast-app min-h-screen text-white"><header className="sticky top-0 z-20 border-b border-emerald-300/15 bg-[#090d13]/95 px-5 py-4"><div className="w-full flex items-center justify-between"><div><p className="font-black"><span className="text-emerald-400">KRIK</span>BUZZ LIVE</p><p className="text-[10px] uppercase tracking-[.2em] text-gray-500">Pro scoring console</p></div><div className="flex items-center gap-3"><span className="hidden text-sm text-gray-300 sm:block">{user.name} · Admin</span><button onClick={() => setShowMatchCentre(true)} className="rounded-lg border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-300/20">Fan Match Centre</button><button onClick={onLogout} className="rounded-lg border border-red-400/30 px-3 py-2 text-sm text-red-300">Logout</button></div></div></header>
- <main className="admin-console w-full max-w-none space-y-5 px-4 py-7 sm:px-8 lg:px-10 2xl:px-14"><section><p className="text-[10px] font-black uppercase tracking-[.25em] text-emerald-300">Match operations / control room</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Pro Scoring Console</h1><p className="mt-1 text-sm text-gray-400">Admin match operations and simulator control.</p></section>
- {notice&&<div role="status" className="rounded-xl border border-emerald-300/20 bg-emerald-300/10 p-3 text-sm text-emerald-200">{notice}</div>}{error&&<div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error}</div>}
- <section className="grid gap-5 xl:grid-cols-[1.3fr_.7fr]"><div className="admin-panel rounded-2xl border border-white/10 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Live match control</p><h2 className="mt-1 text-xl font-black">Scoring operations</h2></div><label className="text-xs text-gray-400">Match ID <input value={matchId} onChange={e=>setMatchId(e.target.value)} className="ml-2 w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-2 text-white"/></label></div>
- <div className="mt-5 grid gap-4 md:grid-cols-2"><div className="rounded-xl border border-white/10 bg-black/20 p-4"><p className="text-xs font-bold uppercase tracking-widest text-gray-400">Simulator status</p><p className="mt-3 text-lg font-black">{status}</p><p className="mt-2 text-xs text-gray-500">Uses the existing admin-protected simulator API.</p></div><div className="grid gap-2"><button disabled={busy||!matchId.trim()} onClick={()=>control('start')} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 font-bold text-[#04130d] disabled:opacity-50"><Play size={17}/> Start simulation</button><button disabled={busy||!matchId.trim()} onClick={()=>control('stop')} className="flex items-center justify-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 font-bold text-amber-200 disabled:opacity-50"><Pause size={17}/> Pause simulation</button><button disabled={busy||!matchId.trim()} onClick={()=>control('reset')} className="flex items-center justify-center gap-2 rounded-xl border border-red-300/20 bg-red-300/10 px-4 py-3 font-bold text-red-200 disabled:opacity-50"><RotateCcw size={17}/> Reset / new game</button></div></div></div>
- <aside className="admin-panel rounded-2xl border border-white/10 p-5"><div className="flex items-center gap-2 text-emerald-300"><Gauge size={18}/><h2 className="font-bold">Control room</h2></div><ul className="mt-4 space-y-3 text-sm leading-relaxed text-gray-300"><li>• Admin role is required by the server.</li><li>• Ball updates continue through WebSocket.</li><li>• Fans retain the broadcast match centre.</li><li>• Manual ball entry needs a separate backend endpoint; this console does not pretend to support it yet.</li></ul></aside></section>
- <section className="grid gap-4 md:grid-cols-3"><div className="admin-tile rounded-2xl border border-white/10 p-5"><ChartNoAxesColumn className="text-emerald-300"/><p className="mt-3 font-bold">Live feed</p><p className="mt-1 text-xs text-gray-400">Sequence-numbered deliveries.</p></div><div className="admin-tile rounded-2xl border border-white/10 p-5"><ShieldCheck className="text-emerald-300"/><p className="mt-3 font-bold">Role protection</p><p className="mt-1 text-xs text-gray-400">Admin-only simulator controls.</p></div><div className="admin-tile rounded-2xl border border-white/10 p-5"><Activity className="text-emerald-300"/><p className="mt-3 font-bold">Broadcast centre</p><p className="mt-1 text-xs text-gray-400">Live score, predictions and voice commentary.</p></div></section></main></div>
+  const [showMatchCentre, setShowMatchCentre] = useState(false);
+  const [matchId, setMatchId] = useState('demo');
+  const [status, setStatus] = useState('Checking match...');
+  const [busy, setBusy] = useState(false);
+  const [scoreBusy, setScoreBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [currentScore, setCurrentScore] = useState<{ game: number; innings: number; runs: number; wickets: number; overs: string; inningsComplete: boolean } | null>(null);
+  const [batter, setBatter] = useState('');
+  const [bowler, setBowler] = useState('');
+  const [runsBat, setRunsBat] = useState(0);
+  const [extras, setExtras] = useState(0);
+  const [extraType, setExtraType] = useState('');
+  const [wicket, setWicket] = useState(false);
+  const [commentary, setCommentary] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function refreshScore() {
+      try {
+        const response = await fetch(`/api/matches/${encodeURIComponent(matchId)}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message ?? data.error ?? 'Unable to load match.');
+        if (!cancelled) {
+          const score = data.match.score;
+          setCurrentScore({
+            game: score.game,
+            innings: score.innings,
+            runs: score.runs,
+            wickets: score.wickets,
+            overs: score.overs,
+            inningsComplete: score.inningsComplete,
+          });
+          setStatus('Match data loaded');
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setCurrentScore(null);
+          setStatus('Match unavailable');
+          setError(e instanceof Error ? e.message : 'Unable to load match.');
+        }
+      }
+    }
+    setError('');
+    refreshScore();
+    return () => { cancelled = true; };
+  }, [matchId]);
+
+  async function control(action: 'start' | 'stop' | 'reset') {
+    setBusy(true); setNotice(''); setError('');
+    try {
+      const response = await authFetch(`/api/matches/${encodeURIComponent(matchId)}/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? data.error ?? 'Unable to control simulator');
+      setStatus(data.status === 'running' ? 'Simulator running' : 'Simulator stopped');
+      setNotice(action === 'reset' ? 'New demo game started.' : action === 'start' ? 'Live simulation started.' : 'Live simulation stopped.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Request failed.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitManualBall(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!currentScore || !batter.trim() || !bowler.trim()) {
+      setError('Enter the batter and bowler before submitting.');
+      return;
+    }
+    setScoreBusy(true); setNotice(''); setError('');
+    try {
+      const response = await authFetch(`/api/matches/${encodeURIComponent(matchId)}/score`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          game: currentScore.game,
+          innings: currentScore.innings,
+          batter: batter.trim(),
+          bowler: bowler.trim(),
+          runsBat,
+          extras,
+          extraType: extraType || null,
+          wicket,
+          commentary: commentary.trim() || undefined,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const messages: Record<string, string> = {
+          game_not_current: 'This is no longer the active game. Refresh the match details.',
+          innings_not_current: 'This is no longer the active innings. Refresh the match details.',
+          innings_complete: 'This innings is complete. Refresh the match details.',
+          invalid_extras: 'Choose an extras type and enter a valid extras value.',
+          invalid_extra_type: 'Select a valid extras type.',
+        };
+        throw new Error(messages[data.error] ?? data.message ?? data.error ?? 'Unable to record this ball.');
+      }
+      setNotice(`Ball #${data.ball.seq} recorded successfully. ${data.ball.label} added to the live score.`);
+      setRunsBat(0); setExtras(0); setExtraType(''); setWicket(false); setCommentary('');
+      const refresh = await fetch(`/api/matches/${encodeURIComponent(matchId)}`);
+      if (refresh.ok) {
+        const latest = await refresh.json();
+        const score = latest.match.score;
+        setCurrentScore({
+          game: score.game,
+          innings: score.innings,
+          runs: score.runs,
+          wickets: score.wickets,
+          overs: score.overs,
+          inningsComplete: score.inningsComplete,
+        });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Manual scoring failed.');
+    } finally {
+      setScoreBusy(false);
+    }
+  }
+
+  if (showMatchCentre) return <Dashboard user={user} onLogout={onLogout} onAdmin={() => setShowMatchCentre(false)} />;
+
+  return (
+    <div className="broadcast-app min-h-screen text-white">
+      <header className="sticky top-0 z-20 border-b border-emerald-300/15 bg-[#090d13]/95 px-5 py-4">
+        <div className="w-full flex items-center justify-between gap-3">
+          <div><p className="font-black"><span className="text-emerald-400">KRIK</span>BUZZ LIVE</p><p className="text-[10px] uppercase tracking-[.2em] text-gray-500">Pro scoring console</p></div>
+          <div className="flex items-center gap-3"><span className="hidden text-sm text-gray-300 sm:block">{user.name} · Admin</span><button onClick={() => setShowMatchCentre(true)} className="rounded-lg border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-300/20">Fan Match Centre</button><button onClick={onLogout} className="rounded-lg border border-red-400/30 px-3 py-2 text-sm text-red-300">Logout</button></div>
+        </div>
+      </header>
+      <main className="admin-console w-full max-w-none space-y-5 px-4 py-7 sm:px-8 lg:px-10 2xl:px-14">
+        <section><p className="text-[10px] font-black uppercase tracking-[.25em] text-emerald-300">Match operations / control room</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Pro Scoring Console</h1><p className="mt-1 text-sm text-gray-400">Manage the simulator or record deliveries manually. Manual scoring is admin-only.</p></section>
+        {notice && <div role="status" className="rounded-xl border border-emerald-300/20 bg-emerald-300/10 p-3 text-sm text-emerald-200">{notice}</div>}
+        {error && <div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error}</div>}
+
+        <section className="grid gap-5 xl:grid-cols-[1fr_1fr]">
+          <div className="admin-panel rounded-2xl border border-white/10 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Live match control</p><h2 className="mt-1 text-xl font-black">Simulator operations</h2></div><label className="text-xs text-gray-400">Match ID<input value={matchId} onChange={e => setMatchId(e.target.value)} className="ml-2 w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-2 text-white" /></label></div>
+            <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4"><p className="text-xs font-bold uppercase tracking-widest text-gray-400">Simulator status</p><p className="mt-2 text-lg font-black">{status}</p><p className="mt-1 text-xs text-gray-500">Manual scoring automatically stops the demo simulator before recording.</p></div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-3">
+              <button disabled={busy || !matchId.trim()} onClick={() => control('start')} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-sm font-bold text-[#04130d] disabled:opacity-50"><Play size={17}/> Start</button>
+              <button disabled={busy || !matchId.trim()} onClick={() => control('stop')} className="flex items-center justify-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/10 px-3 py-3 text-sm font-bold text-amber-200 disabled:opacity-50"><Pause size={17}/> Pause</button>
+              <button disabled={busy || !matchId.trim()} onClick={() => control('reset')} className="flex items-center justify-center gap-2 rounded-xl border border-red-300/20 bg-red-300/10 px-3 py-3 text-sm font-bold text-red-200 disabled:opacity-50"><RotateCcw size={17}/> Reset game</button>
+            </div>
+          </div>
+
+          <div className="admin-panel rounded-2xl border border-emerald-300/20 p-5">
+            <div className="flex items-center gap-2 text-emerald-300"><Gauge size={18}/><h2 className="font-bold">Current innings</h2></div>
+            {currentScore ? <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-black/20 p-3"><p className="text-xs text-gray-400">Game</p><p className="mt-1 text-xl font-black">{currentScore.game}</p></div>
+              <div className="rounded-xl bg-black/20 p-3"><p className="text-xs text-gray-400">Innings</p><p className="mt-1 text-xl font-black">{currentScore.innings}</p></div>
+              <div className="rounded-xl bg-black/20 p-3"><p className="text-xs text-gray-400">Score</p><p className="mt-1 text-xl font-black">{currentScore.runs}/{currentScore.wickets}</p></div>
+              <div className="rounded-xl bg-black/20 p-3"><p className="text-xs text-gray-400">Overs</p><p className="mt-1 text-xl font-black">{currentScore.overs}</p></div>
+            </div> : <p className="mt-4 text-sm text-gray-400">Loading match score or match not found...</p>}
+            {currentScore?.inningsComplete && <p className="mt-3 text-sm text-amber-300">This innings is complete. Wait for the next innings or game.</p>}
+          </div>
+        </section>
+
+        <section className="admin-panel rounded-2xl border border-white/10 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Live scoring desk</p><h2 className="mt-1 text-2xl font-black">Record a delivery</h2><p className="mt-1 text-sm text-gray-400">The saved ball is broadcast to connected fans and updates the scoreboard.</p></div><span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-xs font-bold text-emerald-200">ADMIN ONLY</span></div>
+          <form onSubmit={submitManualBall} className="mt-6 grid gap-4 lg:grid-cols-2">
+            <label className="text-sm text-gray-300">Batter<input required value={batter} onChange={e => setBatter(e.target.value)} placeholder="e.g. Virat Kohli" className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-white outline-none focus:border-emerald-400" /></label>
+            <label className="text-sm text-gray-300">Bowler<input required value={bowler} onChange={e => setBowler(e.target.value)} placeholder="e.g. Pat Cummins" className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-white outline-none focus:border-emerald-400" /></label>
+            <div><p className="text-sm text-gray-300">Runs off the bat</p><div className="mt-2 grid grid-cols-7 gap-2">{[0,1,2,3,4,5,6].map(value => <button key={value} type="button" aria-pressed={runsBat === value} onClick={() => setRunsBat(value)} className={`rounded-lg border py-3 font-black transition ${runsBat === value ? 'border-emerald-400 bg-emerald-400 text-[#07110d]' : 'border-white/10 bg-black/20 text-white hover:border-emerald-300/50'}`}>{value}</button>)}</div></div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-sm text-gray-300">Extras<input type="number" min="0" max="7" value={extras} onChange={e => setExtras(Math.max(0, Math.min(7, Number(e.target.value))))} className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-white" /></label>
+              <label className="text-sm text-gray-300">Extras type<select value={extraType} onChange={e => setExtraType(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b27] px-3 py-3 text-white"><option value="">None</option><option value="wide">Wide</option><option value="noball">No ball</option><option value="bye">Bye</option><option value="legbye">Leg bye</option></select></label>
+            </div>
+            <label className="flex items-center gap-3 rounded-xl border border-red-300/20 bg-red-400/5 p-4 text-sm font-semibold text-red-200 lg:col-span-2"><input type="checkbox" checked={wicket} onChange={e => setWicket(e.target.checked)} className="h-4 w-4 accent-red-500" /> Wicket on this delivery</label>
+            <label className="text-sm text-gray-300 lg:col-span-2">Ball commentary (optional)<input value={commentary} onChange={e => setCommentary(e.target.value)} maxLength={500} placeholder="Describe the delivery..." className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-white" /></label>
+            <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-2"><p className="text-xs text-gray-500">Game {currentScore?.game ?? '—'} · Innings {currentScore?.innings ?? '—'} · Current score {currentScore ? `${currentScore.runs}/${currentScore.wickets} (${currentScore.overs})` : '—'}</p><button type="submit" disabled={scoreBusy || !currentScore || currentScore.inningsComplete} className="rounded-xl bg-emerald-500 px-6 py-3 font-black text-[#04130d] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">{scoreBusy ? 'Recording ball...' : 'Record ball & update live score'}</button></div>
+          </form>
+          <p className="mt-4 text-xs text-gray-500">Cricket note: wides and no-balls require at least one extra; byes and leg-byes cannot include batter runs. The backend validates these rules.</p>
+        </section>
+
+        <section className="grid gap-4 md:grid-cols-3"><div className="admin-tile rounded-2xl border border-white/10 p-5"><ChartNoAxesColumn className="text-emerald-300"/><p className="mt-3 font-bold">Live feed</p><p className="mt-1 text-xs text-gray-400">Sequence-numbered deliveries.</p></div><div className="admin-tile rounded-2xl border border-white/10 p-5"><ShieldCheck className="text-emerald-300"/><p className="mt-3 font-bold">Role protection</p><p className="mt-1 text-xs text-gray-400">Admin-only manual and simulator controls.</p></div><div className="admin-tile rounded-2xl border border-white/10 p-5"><Activity className="text-emerald-300"/><p className="mt-3 font-bold">Broadcast centre</p><p className="mt-1 text-xs text-gray-400">Live score, predictions and voice commentary.</p></div></section>
+      </main>
+    </div>
+  );
 }
 
 function App() {
