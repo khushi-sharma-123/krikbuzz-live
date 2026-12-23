@@ -186,7 +186,7 @@ export default function TeamsDirectory() {
   }, [selected?.name]);
 
   return (
-    <section className="rounded-3xl border border-emerald-300/15 bg-[#0d1824]/90 p-5 shadow-2xl sm:p-7">
+    <section id="teams-directory" className="scroll-mt-24 rounded-3xl border border-emerald-300/15 bg-[#0d1824]/90 p-5 shadow-2xl sm:p-7">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[10px] font-black uppercase tracking-[.25em] text-emerald-300">International cricket directory</p>
