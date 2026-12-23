@@ -80,9 +80,33 @@ export async function registerManualScoringRoutes(app: FastifyInstance, sim: Sim
             await client.query('ROLLBACK');
             return reply.code(409).send({ error: 'game_not_ready' });
           }
-          if (input.game === current.game && input.innings === current.innings + 1 && current.innings !== 1) {
-            await client.query('ROLLBACK');
-            return reply.code(409).send({ error: 'innings_not_ready' });
+          if (input.game === current.game && input.innings === current.innings + 1) {
+            if (current.innings !== 1) {
+              await client.query('ROLLBACK');
+              return reply.code(409).send({ error: 'innings_not_ready' });
+            }
+            const previousInnings = await client.query<BallRow>(
+              `select ${BALL_COLUMNS} from balls
+               where match_id = $1 and game = $2 and innings = $3 order by seq`,
+              [matchId, current.game, current.innings],
+            );
+            const previousScore = computeScoreboard(previousInnings.rows, { maxOvers: SIM_OVERS });
+            if (!previousScore.inningsComplete) {
+              await client.query('ROLLBACK');
+              return reply.code(409).send({ error: 'innings_not_complete' });
+            }
+          }
+          if (input.game === current.game + 1) {
+            const previousInnings = await client.query<BallRow>(
+              `select ${BALL_COLUMNS} from balls
+               where match_id = $1 and game = $2 and innings = 2 order by seq`,
+              [matchId, current.game],
+            );
+            const previousScore = computeScoreboard(previousInnings.rows, { maxOvers: SIM_OVERS });
+            if (!previousScore.inningsComplete) {
+              await client.query('ROLLBACK');
+              return reply.code(409).send({ error: 'game_not_complete' });
+            }
           }
         } else if (input.game !== 1 || input.innings !== 1) {
           await client.query('ROLLBACK');
