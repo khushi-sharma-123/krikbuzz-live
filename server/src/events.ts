@@ -24,3 +24,14 @@ export type ChatDTO = {
 export function emitChat(message: ChatDTO): void {
   bus.emit('chat', message);
 }
+
+export type CommentaryDTO = {
+  type: 'commentary';
+  matchId: string;
+  seq: number;
+  commentary: string;
+};
+
+export function emitCommentary(message: CommentaryDTO): void {
+  bus.emit('commentary', message);
+}
