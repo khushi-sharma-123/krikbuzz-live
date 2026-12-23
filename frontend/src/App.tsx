@@ -4,7 +4,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
 import CricketBall from './CricketBall';
-import { Activity, Radio } from 'lucide-react';
+import { Activity, Radio, UserRound, Target, MessageSquareText, Clock3 } from 'lucide-react';
 
 type Scoreboard = {
   game: number | null;
@@ -602,6 +602,64 @@ function Dashboard({
                     {match.score.maxOvers}
                   </p>
                 </div>
+              </div>
+            </section>
+
+            {/* Broadcast player and commentary desk */}
+            <section className="broadcast-desk grid gap-4 lg:grid-cols-[1.05fr_1.4fr]">
+              <div className="broadcast-panel rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">On the field</p>
+                    <h3 className="mt-1 text-lg font-black">Player spotlight</h3>
+                  </div>
+                  <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-300">Recent feed</span>
+                </div>
+                {balls[0] ? (
+                  <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                    <div className="player-spotlight rounded-xl border border-white/10 bg-gradient-to-br from-emerald-400/10 to-transparent p-4">
+                      <div className="flex items-center gap-2 text-emerald-300"><UserRound size={16}/><span className="text-[10px] font-bold uppercase tracking-widest">Batter</span></div>
+                      <p className="mt-3 truncate text-lg font-black text-white">{balls[0].batter}</p>
+                      <p className="mt-1 text-xs text-gray-400">Last recorded delivery: {balls[0].runs} run(s)</p>
+                    </div>
+                    <div className="player-spotlight rounded-xl border border-white/10 bg-gradient-to-br from-sky-400/10 to-transparent p-4">
+                      <div className="flex items-center gap-2 text-sky-300"><Target size={16}/><span className="text-[10px] font-bold uppercase tracking-widest">Bowler</span></div>
+                      <p className="mt-3 truncate text-lg font-black text-white">{balls[0].bowler}</p>
+                      <p className="mt-1 text-xs text-gray-400">Latest over: {balls[0].over + 1}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-5 rounded-xl border border-dashed border-white/10 p-5 text-sm text-gray-400">Player details will appear after the first delivery.</div>
+                )}
+                <p className="mt-3 text-[11px] leading-relaxed text-gray-500">Player names are taken from the live ball feed. Full innings player totals can be added when the API exposes batting and bowling scorecards.</p>
+              </div>
+
+              <div className="broadcast-panel rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">Live from the middle</p>
+                    <h3 className="mt-1 text-lg font-black">Commentary desk</h3>
+                  </div>
+                  <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400"><Clock3 size={13}/> Ball updates</span>
+                </div>
+                {balls.length ? (
+                  <div className="mt-5 space-y-3">
+                    {balls.slice(0, 3).map((ball, index) => (
+                      <article key={ball.seq} className="commentary-line flex gap-3 rounded-xl border border-white/5 bg-white/[0.035] p-3">
+                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-black ${ball.wicket ? 'bg-red-500/20 text-red-300' : ball.runs >= 4 ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white/10 text-white'}`}>{ball.label}</div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                            <span>Innings {ball.innings}</span><span>•</span><span>Over {ball.over + 1}.{ball.ballInOver}</span>{index === 0 && <span className="text-emerald-300">Latest</span>}
+                          </div>
+                          <p className="mt-1 text-sm leading-relaxed text-gray-200">{ball.commentary ?? `${ball.batter} scored ${ball.runs} run(s).`}</p>
+                          <p className="mt-1 text-[11px] text-gray-500">{ball.batter} vs {ball.bowler}</p>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="mt-5 flex items-center gap-3 rounded-xl border border-dashed border-white/10 p-5 text-sm text-gray-400"><MessageSquareText size={18}/> Commentary will appear as deliveries arrive.</div>
+                )}
               </div>
             </section>
 
