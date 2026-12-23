@@ -52,6 +52,16 @@ create table if not exists predictions (
   created_at timestamptz not null default now()
 );
 
+create table if not exists push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  match_id text not null references matches(id) on delete cascade,
+  subscription jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_match_idx on push_subscriptions (match_id);
+
 create table if not exists chat_messages (
   id bigserial primary key,
   match_id text not null references matches(id),
