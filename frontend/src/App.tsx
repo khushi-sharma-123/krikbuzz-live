@@ -128,6 +128,84 @@ function Dashboard({
 
   const lastSeq = useRef(0);
   const [voiceCommentary, setVoiceCommentary] = useState(false);
+  const [pushConfigured, setPushConfigured] = useState(false);
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    setPushSupported(supported);
+    if (!supported) return;
+    fetch('/api/push/config')
+      .then((response) => response.json())
+      .then(async (config: { enabled: boolean }) => {
+        if (cancelled) return;
+        setPushConfigured(config.enabled);
+        if (config.enabled) {
+          const registration = await navigator.serviceWorker.register('/sw.js');
+          const subscription = await registration.pushManager.getSubscription();
+          if (!cancelled) setPushEnabled(Boolean(subscription));
+        }
+      })
+      .catch(() => { if (!cancelled) setPushMessage('Unable to check notification settings.'); });
+    return () => { cancelled = true; };
+  }, []);
+
+  function decodeVapidKey(value: string): Uint8Array {
+    const padding = '='.repeat((4 - value.length % 4) % 4);
+    const raw = window.atob((value + padding).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  }
+
+  async function toggleWicketAlerts() {
+    if (!match || pushBusy) return;
+    setPushBusy(true);
+    setPushMessage('');
+    try {
+      const registration = await navigator.serviceWorker.register('/sw.js');
+      const existing = await registration.pushManager.getSubscription();
+      if (existing) {
+        const response = await authFetch('/api/push/subscribe', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: existing.endpoint }),
+        });
+        if (!response.ok) throw new Error('Unable to disable wicket alerts.');
+        await existing.unsubscribe();
+        setPushEnabled(false);
+        setPushMessage('Wicket alerts are turned off on this device.');
+        return;
+      }
+      const configResponse = await fetch('/api/push/config');
+      const config: { enabled: boolean; publicKey: string | null } = await configResponse.json();
+      if (!config.enabled || !config.publicKey) throw new Error('Push notifications are not configured on the server yet.');
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') throw new Error('Allow notifications in your browser to receive wicket alerts.');
+      const subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeVapidKey(config.publicKey),
+      });
+      const response = await authFetch('/api/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matchId: match.id, subscription: subscription.toJSON() }),
+      });
+      if (!response.ok) {
+        await subscription.unsubscribe();
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error === 'push_not_configured' ? 'Push notifications are not configured on the server yet.' : 'Unable to save your notification subscription.');
+      }
+      setPushEnabled(true);
+      setPushMessage('Wicket alerts enabled! You can now receive alerts when this match has a wicket.');
+    } catch (err) {
+      setPushMessage(err instanceof Error ? err.message : 'Unable to update notification settings.');
+    } finally {
+      setPushBusy(false);
+    }
+  }
   useEffect(() => {
     if (!voiceCommentary || !balls[0] || !('speechSynthesis' in window)) return;
     const ball = balls[0];
@@ -590,6 +668,21 @@ function Dashboard({
 
       <main className="broadcast-shell w-full max-w-none space-y-6 px-4 py-8 sm:px-8 lg:px-10 2xl:px-14">
         <TeamsDirectory />
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/20 bg-[#101a27] p-4 sm:p-5">
+          <div className="flex items-start gap-3">
+            <div className="rounded-xl bg-amber-300/10 p-3 text-amber-300"><Radio size={20} /></div>
+            <div>
+              <h3 className="font-bold">Wicket alerts</h3>
+              <p className="mt-1 max-w-2xl text-xs text-gray-400">Get a browser notification when a wicket falls in this match, even when this tab is in the background.</p>
+              {pushMessage && <p role="status" className="mt-2 text-xs text-amber-200">{pushMessage}</p>}
+              {!pushSupported && <p className="mt-2 text-xs text-red-300">This browser does not support push notifications.</p>}
+              {pushSupported && !pushConfigured && <p className="mt-2 text-xs text-yellow-200">Server push setup is still required before alerts can be enabled.</p>}
+            </div>
+          </div>
+          <button type="button" onClick={toggleWicketAlerts} disabled={!pushSupported || !pushConfigured || !match || pushBusy} className="rounded-xl bg-amber-300 px-4 py-3 text-sm font-black text-[#15120a] transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50">
+            {pushBusy ? 'Please wait...' : pushEnabled ? 'Turn off alerts' : 'Enable wicket alerts'}
+          </button>
+        </section>
         <section className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="mb-3 flex items-center gap-2 text-emerald-300/80">
