@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { signup } from '../services/auth';
 
@@ -16,25 +15,21 @@ function Signup({ onSignup, onLogin }: SignupProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
-
     if (!name.trim() || !email.trim() || !password) {
       setError('Please fill in all required fields.');
       return;
     }
-
     if (password.length < 8) {
       setError('Password must contain at least 8 characters.');
       return;
     }
-
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
       return;
     }
-
     try {
       setLoading(true);
       await signup(name.trim(), email.trim(), password);
@@ -47,118 +42,49 @@ function Signup({ onSignup, onLogin }: SignupProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#080d16] text-white flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-black">
-            <span className="text-green-400">KRiK</span>BUZZ
-            <span className="ml-2 text-sm text-gray-400">LIVE</span>
-          </h1>
-          <p className="mt-3 text-gray-400">
-            Join the ultimate live cricket experience.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-[#101a27] p-7 shadow-2xl">
-          <h2 className="text-2xl font-bold">Create Account</h2>
-          <p className="mt-2 mb-7 text-sm text-gray-400">
-            Sign up and become part of the game.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-
-            <div>
-              <label className="mb-2 block text-sm text-gray-300">
-                Full Name
-              </label>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                autoComplete="name"
-                maxLength={60}
-                className="w-full rounded-xl border border-white/10 bg-[#080d16] px-4 py-3 outline-none focus:border-green-400"
-              />
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm text-gray-300">
-                Email Address
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
-                maxLength={254}
-                className="w-full rounded-xl border border-white/10 bg-[#080d16] px-4 py-3 outline-none focus:border-green-400"
-              />
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm text-gray-300">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 8 characters"
-                  autoComplete="new-password"
-                  className="w-full rounded-xl border border-white/10 bg-[#080d16] px-4 py-3 pr-20 outline-none focus:border-green-400"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-3 text-xs text-green-400"
-                >
-                  {showPassword ? 'Hide' : 'Show'}
-                </button>
+    <main className="auth-screen">
+      <div className="auth-layout">
+        <section className="auth-visual" aria-label="Join Krikbuzz Live">
+          <div className="auth-brand"><span>KRiK</span>BUZZ LIVE</div>
+          <div className="auth-visual-copy">
+            <span className="auth-eyebrow"><span className="live-dot" /> Your seat in the stadium</span>
+            <h1>Don't just watch cricket. Be part of it.</h1>
+            <p>Join the fan community, make over predictions and follow every turning point with AI-powered match insights.</p>
+          </div>
+        </section>
+        <section className="auth-form-panel">
+          <div className="auth-form-inner">
+            <span className="auth-eyebrow">Join the community</span>
+            <h2 className="mt-3">Create your account</h2>
+            <p className="auth-subtitle">One account brings you closer to every delivery.</p>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="signup-name">Full name</label>
+                <input id="signup-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" autoComplete="name" maxLength={60} required />
               </div>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm text-gray-300">
-                Confirm Password
-              </label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Enter password again"
-                autoComplete="new-password"
-                className="w-full rounded-xl border border-white/10 bg-[#080d16] px-4 py-3 outline-none focus:border-green-400"
-              />
-            </div>
-
-            {error && (
-              <p role="alert" className="text-sm text-red-400">{error}</p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-green-500 py-3 font-bold text-black transition hover:bg-green-400 disabled:opacity-50"
-            >
-              {loading ? 'Creating account...' : 'Create Account'}
-            </button>
-          </form>
-
-          <p className="mt-7 text-center text-sm text-gray-400">
-            Already have an account?{' '}
-            <button
-              onClick={onLogin}
-              className="font-semibold text-green-400 hover:underline"
-            >
-              Sign In
-            </button>
-          </p>
-        </div>
+              <div>
+                <label htmlFor="signup-email">Email address</label>
+                <input id="signup-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" maxLength={254} required />
+              </div>
+              <div>
+                <label htmlFor="signup-password">Password</label>
+                <div className="relative">
+                  <input id="signup-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password" minLength={8} required />
+                  <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-bold text-emerald-300 hover:bg-white/5" aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="signup-confirm">Confirm password</label>
+                <input id="signup-confirm" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Enter password again" autoComplete="new-password" required />
+              </div>
+              {error && <p role="alert" className="auth-error">{error}</p>}
+              <button type="submit" disabled={loading} className="auth-primary disabled:cursor-wait disabled:opacity-60">{loading ? 'Creating your account…' : 'Create account'}</button>
+            </form>
+            <p className="auth-switch">Already a member? <button type="button" onClick={onLogin}>Sign in</button></p>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
 
