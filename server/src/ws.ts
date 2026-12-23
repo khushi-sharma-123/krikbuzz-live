@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from '@fastify/websocket';
 import { pool } from './db.js';
-import { bus, type ChatDTO } from './events.js';
+import { bus, type ChatDTO, type CommentaryDTO } from './events.js';
 import { BALL_COLUMNS, toBallDTO, type BallDTO, type BallRow } from './scoreboard.js';
 
 type Client = {
@@ -19,6 +19,16 @@ export async function wsHub(app: FastifyInstance) {
   const clients = new Set<Client>();
 
   const onChat = (message: ChatDTO) => {
+    const payload = JSON.stringify(message);
+    for (const c of clients) {
+      if (c.matchId === message.matchId && c.socket.readyState === 1) {
+        if (c.socket.bufferedAmount > MAX_BUFFERED) c.socket.terminate();
+        else c.socket.send(payload);
+      }
+    }
+  };
+
+  const onCommentary = (message: CommentaryDTO) => {
     const payload = JSON.stringify(message);
     for (const c of clients) {
       if (c.matchId === message.matchId && c.socket.readyState === 1) {
@@ -60,6 +70,7 @@ export async function wsHub(app: FastifyInstance) {
 
   bus.on('ball', onBall);
   bus.on('chat', onChat);
+  bus.on('commentary', onCommentary);
 
   const heartbeat = setInterval(() => {
     for (const c of clients) {
@@ -76,6 +87,7 @@ export async function wsHub(app: FastifyInstance) {
     clearInterval(heartbeat);
     bus.off('ball', onBall);
     bus.off('chat', onChat);
+    bus.off('commentary', onCommentary);
   });
 
   app.get<{ Querystring: { matchId?: string; since?: string } }>(
