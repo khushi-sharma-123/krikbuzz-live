@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 const API_BASE = 'https://api.cricapi.com/v1/currentMatches';
-const CACHE_TTL_MS = 5 * 60 * 1000;
+// Keep the free 100-hit daily quota safe, even with multiple app instances.
+const CACHE_TTL_MS = 60 * 60 * 1000;
 
 const providerScoreSchema = z.object({
   r: z.number().optional(),
