@@ -184,4 +184,19 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     const data = await response.json();
     assert.match(data.answer, /current innings score is/i);
   });
+
+  await t.test('innings summary returns a grounded recap and up to three stored-data highlights', async () => {
+    const response = await request(`/api/matches/${matchId}/summary`);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(typeof data.summary, 'string');
+    assert.ok(data.summary.length > 0);
+    assert.ok(Array.isArray(data.highlights));
+    assert.ok(data.highlights.length <= 3);
+    assert.equal(typeof data.basedOn.deliveries, 'number');
+    assert.ok(data.basedOn.deliveries >= 0);
+    assert.equal(typeof data.score.runs, 'number');
+    assert.equal(typeof data.score.wickets, 'number');
+  });
+
 });
