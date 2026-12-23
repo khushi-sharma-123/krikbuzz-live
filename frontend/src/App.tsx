@@ -103,6 +103,9 @@ function Dashboard({
   const [askAnswer, setAskAnswer] = useState('');
   const [askLoading, setAskLoading] = useState(false);
   const [askError, setAskError] = useState('');
+  const [inningsSummary, setInningsSummary] = useState<{ summary: string; highlights: string[]; score?: { runs: number; wickets: number; overs: string }; battingTeam?: string } | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryError, setSummaryError] = useState('');
   const [chatText, setChatText] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatError, setChatError] = useState('');
@@ -450,6 +453,22 @@ function Dashboard({
       setChatError(err instanceof Error ? err.message : 'Unable to send message.');
     } finally {
       setChatLoading(false);
+    }
+  }
+
+  async function loadInningsSummary() {
+    if (!match || summaryLoading) return;
+    setSummaryLoading(true);
+    setSummaryError('');
+    try {
+      const response = await authFetch(`/api/matches/${match.id}/summary`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message ?? 'Unable to generate innings summary.');
+      setInningsSummary(data);
+    } catch (err) {
+      setSummaryError(err instanceof Error ? err.message : 'Unable to load innings summary.');
+    } finally {
+      setSummaryLoading(false);
     }
   }
 
@@ -1069,6 +1088,37 @@ function Dashboard({
                 </div>
               </section>
             </div>
+
+            {/* AI innings summary: generated only from persisted delivery data */}
+            <section className="rounded-2xl border border-amber-200/10 bg-[#101a27] p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-300">AI match intelligence</p>
+                  <h3 className="mt-1 text-xl font-black">Innings summary</h3>
+                  <p className="mt-1 text-sm text-gray-400">A grounded recap and three key highlights from recorded deliveries.</p>
+                </div>
+                <button type="button" onClick={loadInningsSummary} disabled={summaryLoading || !match} className="rounded-xl bg-amber-300 px-5 py-3 text-sm font-black text-[#171006] transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50">
+                  {summaryLoading ? 'Generating...' : inningsSummary ? 'Refresh summary' : 'Generate summary'}
+                </button>
+              </div>
+              {inningsSummary && (
+                <div aria-live="polite" className="mt-5 space-y-4">
+                  <div className="rounded-xl border border-amber-300/15 bg-amber-300/[0.06] p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">{inningsSummary.battingTeam ?? 'Current innings'} {inningsSummary.score ? `· ${inningsSummary.score.runs}/${inningsSummary.score.wickets} (${inningsSummary.score.overs})` : ''}</p>
+                    <p className="mt-2 text-sm leading-relaxed text-gray-100">{inningsSummary.summary}</p>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    {inningsSummary.highlights.map((highlight, index) => (
+                      <article key={index} className="rounded-xl border border-white/10 bg-black/20 p-4">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-amber-300">Highlight {index + 1}</p>
+                        <p className="mt-2 text-sm leading-relaxed text-gray-200">{highlight}</p>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {summaryError && <p role="alert" className="mt-3 text-sm text-red-300">{summaryError}</p>}
+            </section>
 
             {/* Ask Match: answers grounded in stored match data */}
             <section className="rounded-2xl border border-sky-200/10 bg-[#101a27] p-5 sm:p-6">
