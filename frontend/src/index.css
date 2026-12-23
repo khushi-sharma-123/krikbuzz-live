@@ -407,3 +407,29 @@ body::before {
 .admin-tile { background:linear-gradient(145deg,rgba(18,35,31,.9),rgba(12,19,27,.96));transition:transform 180ms ease,border-color 180ms ease; }
 .admin-tile:hover { transform:translateY(-3px);border-color:rgba(52,211,153,.3); }
 @media(prefers-reduced-motion:reduce){.admin-tile{transition:none}}
+
+
+/* Unified blue-hour cricket stadium atmosphere behind both dashboards */
+.broadcast-app {
+  min-height: 100vh;
+  background-color: #07111f;
+  background-image:
+    linear-gradient(180deg, rgba(4, 11, 22, 0.78) 0%, rgba(5, 13, 25, 0.90) 42%, rgba(5, 12, 22, 0.97) 100%),
+    linear-gradient(90deg, rgba(4, 12, 25, 0.35), rgba(5, 18, 31, 0.18)),
+    url("https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=2200&q=88");
+  background-position: center top;
+  background-size: cover;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+.broadcast-app header {
+  background: rgba(7, 17, 31, 0.88);
+  backdrop-filter: blur(18px);
+}
+.broadcast-app .admin-panel,
+.broadcast-app .admin-tile {
+  backdrop-filter: blur(14px);
+}
+@media (max-width: 700px) {
+  .broadcast-app { background-attachment: scroll; }
+}
