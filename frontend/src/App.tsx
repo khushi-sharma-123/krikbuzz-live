@@ -816,7 +816,7 @@ function Dashboard({
                     )) : <p className="text-xs text-gray-500">Score not available yet.</p>}
                   </div>
                   <p className="mt-3 text-xs font-medium text-gray-300">{item.status}</p>
-                  <p className="mt-2 text-[10px] ${item.ballByBallEnabled ? 'text-emerald-300' : 'text-gray-500'}">
+                  <p className={`mt-2 text-[10px] ${item.ballByBallEnabled ? 'text-emerald-300' : 'text-gray-500'}`}>
                     {item.ballByBallEnabled ? 'Ball-by-ball data is flagged as available' : 'Score summary only · ball-by-ball not enabled for this match'}
                   </p>
                 </article>
