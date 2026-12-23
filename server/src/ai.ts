@@ -28,7 +28,44 @@ async function groq(prompt: string, maxTokens = 120): Promise<string> {
   return answer.slice(0, 1200);
 }
 
+let lastCommentaryAiCallAt = 0;
+let commentaryCooldownUntil = 0;
+
+function fallbackCommentary(ball: BallDTO): string {
+  const player = ball.batter || 'The batter';
+  const bowler = ball.bowler || 'The bowler';
+  if (ball.wicket) return `Wicket! ${bowler} gets ${player}; the delivery is recorded as a wicket.`;
+  if (ball.extraType === 'wide') return `Wide ball from ${bowler}; ${ball.extras} extra run(s) added.`;
+  if (ball.extraType === 'noball') return `No-ball from ${bowler}; ${ball.runs} run(s) added on the delivery.`;
+  if (ball.extraType === 'bye' || ball.extraType === 'legbye') return `${ball.extras} ${ball.extraType === 'bye' ? 'bye' : 'leg-bye'} run(s) added; ${player} faced ${bowler}.`;
+  if (ball.runsBat === 6) return `Six! ${player} sends ${bowler}'s delivery for six.`;
+  if (ball.runsBat === 4) return `Four! ${player} finds the boundary off ${bowler}.`;
+  if (ball.runsBat === 0) return `Dot ball: ${bowler} keeps ${player} scoreless.`;
+  return `${player} takes ${ball.runsBat} run(s) off ${bowler}.`;
+}
+
+async function saveAndBroadcastCommentary(ball: BallDTO, commentary: string): Promise<void> {
+  const result = await pool.query(
+    'update balls set commentary = $1 where match_id = $2 and seq = $3 returning seq',
+    [commentary, ball.matchId, ball.seq],
+  );
+  if (result.rowCount) emitCommentary({ type: 'commentary', matchId: ball.matchId, seq: ball.seq, commentary });
+}
+
 async function createCommentary(ball: BallDTO): Promise<void> {
+  const now = Date.now();
+  // Groq free tiers have request-per-minute limits. Keep a conservative
+  // per-process interval and use factual local commentary between AI calls.
+  if (now < commentaryCooldownUntil || now - lastCommentaryAiCallAt < 10000) {
+    try {
+      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
+    } catch (error) {
+      console.error('Fallback commentary could not be saved', error);
+    }
+    return;
+  }
+
+  lastCommentaryAiCallAt = now;
   try {
     const prompt = `Write one lively, factual cricket commentary line (maximum 25 words) for this delivery. Use only these facts; do not invent field placements or match situation. Return only the line. Data: ${JSON.stringify({
       innings: ball.innings, over: ball.over + 1, ball: ball.ballInOver,
@@ -37,14 +74,22 @@ async function createCommentary(ball: BallDTO): Promise<void> {
       wicket: ball.wicket, legal: ball.isLegal, result: ball.label,
     })}`;
     const commentary = await groq(prompt, 70);
-    const result = await pool.query(
-      'update balls set commentary = $1 where match_id = $2 and seq = $3 returning seq',
-      [commentary, ball.matchId, ball.seq],
-    );
-    if (result.rowCount) emitCommentary({ type: 'commentary', matchId: ball.matchId, seq: ball.seq, commentary });
+    await saveAndBroadcastCommentary(ball, commentary);
   } catch (error) {
-    // Commentary is optional: never block or interrupt the live score feed.
-    console.error('AI commentary generation failed', error);
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('HTTP 429')) {
+      // Back off for one minute after provider rate limiting.
+      commentaryCooldownUntil = Date.now() + 60000;
+      console.warn('Groq commentary rate limit reached; using factual local commentary for the next minute.');
+    } else {
+      console.warn('AI commentary unavailable; using factual local commentary.', message);
+      commentaryCooldownUntil = Date.now() + 15000;
+    }
+    try {
+      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
+    } catch (saveError) {
+      console.error('Fallback commentary could not be saved', saveError);
+    }
   }
 }
 
