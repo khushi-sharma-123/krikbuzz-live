@@ -399,3 +399,11 @@ body::before {
   .broadcast-desk, .commentary-line { animation: none; }
   .player-spotlight { transition: none; }
 }
+
+
+/* Admin Pro Scoring Console */
+.admin-console { position: relative; }
+.admin-panel { background: radial-gradient(ellipse at 0% 0%,rgba(16,185,129,.08),transparent 52%),linear-gradient(145deg,#151b23,#0b1017);box-shadow:0 18px 48px rgba(0,0,0,.28); }
+.admin-tile { background:linear-gradient(145deg,rgba(18,35,31,.9),rgba(12,19,27,.96));transition:transform 180ms ease,border-color 180ms ease; }
+.admin-tile:hover { transform:translateY(-3px);border-color:rgba(52,211,153,.3); }
+@media(prefers-reduced-motion:reduce){.admin-tile{transition:none}}
