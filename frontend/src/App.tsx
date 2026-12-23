@@ -4,6 +4,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
 import CricketBall from './CricketBall';
+import TeamsDirectory from './components/TeamsDirectory';
 import { Activity, Radio, UserRound, Target, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
 
 type Scoreboard = {
@@ -458,6 +459,7 @@ function Dashboard({
       </header>
 
       <main className="broadcast-shell w-full max-w-none space-y-6 px-4 py-8 sm:px-8 lg:px-10 2xl:px-14">
+        <TeamsDirectory />
         <section className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="mb-3 flex items-center gap-2 text-emerald-300/80">
