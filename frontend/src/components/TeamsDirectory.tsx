@@ -131,7 +131,7 @@ export default function TeamsDirectory() {
             <div><h3 className="text-2xl font-black">{selected.name}</h3><p className="text-xs text-slate-400">Men's international team · Featured player directory</p></div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {selected.players.map((player, index) => (
+            {selected.players.map((player) => (
               <article key={player.name} className="overflow-hidden rounded-2xl border border-white/10 bg-[#111f2d]">
                 <div className="relative h-52 bg-gradient-to-br from-emerald-500/20 via-slate-800 to-slate-950">
                   {photos[player.name] && !photoErrors[player.name] ? <img src={photos[player.name]} alt={player.name} onError={() => setPhotoErrors(prev => ({ ...prev, [player.name]: true }))} className="h-full w-full object-cover object-top"/> : <div className="flex h-full items-center justify-center"><UserRound size={76} className="text-emerald-200/50"/></div>}
