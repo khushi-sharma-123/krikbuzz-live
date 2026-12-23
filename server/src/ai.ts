@@ -174,4 +174,122 @@ export async function registerAiRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  app.get<{ Params: { id: string } }>(
+    '/api/matches/:id/summary',
+    {
+      preHandler: authenticate,
+      config: { rateLimit: { max: 5, timeWindow: '1 minute', keyGenerator: (req) => req.headers.authorization ?? req.ip } },
+    },
+    async (req, reply) => {
+      const matchResult = await pool.query<{ id: string; name: string; team_a: string; team_b: string }>(
+        'select id, name, team_a, team_b from matches where id = $1',
+        [req.params.id],
+      );
+      if (!matchResult.rows.length) return reply.code(404).send({ error: 'match_not_found' });
+
+      const latest = await pool.query<{ game: number; innings: number }>(
+        'select game, innings from balls where match_id = $1 order by seq desc limit 1',
+        [req.params.id],
+      );
+      if (!latest.rows.length) {
+        return {
+          summary: 'No deliveries have been recorded for this match yet.',
+          highlights: [],
+          basedOn: { game: null, innings: null, deliveries: 0 },
+        };
+      }
+
+      const { game, innings } = latest.rows[0];
+      const [scoreResult, battersResult, oversResult, wicketsResult, deliveriesResult] = await Promise.all([
+        pool.query<{ runs: number; wickets: number; legal_balls: number }>(
+          `select coalesce(sum(runs_bat + extras), 0)::int as runs,
+                  count(*) filter (where wicket)::int as wickets,
+                  count(*) filter (where is_legal)::int as legal_balls
+           from balls where match_id = $1 and game = $2 and innings = $3`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ batter: string; runs: number; balls: number; fours: number; sixes: number }>(
+          `select batter, coalesce(sum(runs_bat), 0)::int as runs,
+                  count(*) filter (where is_legal)::int as balls,
+                  count(*) filter (where runs_bat = 4 and extra_type is null)::int as fours,
+                  count(*) filter (where runs_bat = 6 and extra_type is null)::int as sixes
+           from balls where match_id = $1 and game = $2 and innings = $3
+           group by batter order by runs desc, balls asc limit 3`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ over_number: number; runs: number }>(
+          `select over + 1 as over_number, coalesce(sum(runs_bat + extras), 0)::int as runs
+           from balls where match_id = $1 and game = $2 and innings = $3
+           group by over order by runs desc, over asc limit 1`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ batter: string; bowler: string; over_number: number }>(
+          `select batter, bowler, over + 1 as over_number
+           from balls where match_id = $1 and game = $2 and innings = $3 and wicket = true
+           order by seq desc limit 3`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ count: number }>(
+          'select count(*)::int as count from balls where match_id = $1 and game = $2 and innings = $3',
+          [req.params.id, game, innings],
+        ),
+      ]);
+
+      const score = scoreResult.rows[0];
+      const overs = `${Math.floor(score.legal_balls / 6)}.${score.legal_balls % 6}`;
+      const match = matchResult.rows[0];
+      const battingTeam = innings % 2 === 1 ? match.team_a : match.team_b;
+      const bowlingTeam = innings % 2 === 1 ? match.team_b : match.team_a;
+      const topBatters = battersResult.rows;
+      const bestOver = oversResult.rows[0];
+      const wickets = wicketsResult.rows;
+
+      const highlights: string[] = [];
+      if (topBatters[0]) {
+        const player = topBatters[0];
+        highlights.push(`${player.batter} top-scored with ${player.runs} run(s) from ${player.balls} legal ball(s), including ${player.fours} four(s) and ${player.sixes} six(es).`);
+      }
+      if (bestOver) highlights.push(`Over ${bestOver.over_number} was the most productive, adding ${bestOver.runs} run(s).`);
+      if (wickets.length) {
+        const latestWicket = wickets[0];
+        highlights.push(`${wickets.length} recent wicket event(s) are recorded; the latest was ${latestWicket.batter} in over ${latestWicket.over_number}, bowled by ${latestWicket.bowler}.`);
+      } else {
+        highlights.push('No wickets are recorded in this innings so far.');
+      }
+
+      const facts = {
+        match: match.name,
+        battingTeam,
+        bowlingTeam,
+        innings,
+        score: `${score.runs}/${score.wickets}`,
+        overs,
+        runRate: score.legal_balls ? Number((score.runs * 6 / score.legal_balls).toFixed(2)) : 0,
+        topBatters,
+        mostProductiveOver: bestOver ?? null,
+        recentWickets: wickets,
+        deliveries: deliveriesResult.rows[0].count,
+      };
+
+      let summary = `${battingTeam} have scored ${facts.score} in ${overs} overs. ${topBatters[0] ? `${topBatters[0].batter} leads the scoring with ${topBatters[0].runs} runs. ` : ''}${wickets.length ? `${score.wickets} wicket(s) have fallen.` : 'The innings remains wicketless.'}`;
+      try {
+        summary = await groq(
+          `Write a concise 2-sentence innings recap using only these stored match facts. Do not infer momentum, intent, partnerships, match result, or any missing details. Do not add facts or names absent from the data. Match facts: ${JSON.stringify(facts)}`,
+          130,
+        );
+      } catch (error) {
+        req.log.warn({ err: error }, 'innings summary AI unavailable; using factual summary');
+      }
+
+      return {
+        summary,
+        highlights: highlights.slice(0, 3),
+        score: { ...score, overs, runRate: facts.runRate },
+        battingTeam,
+        bowlingTeam,
+        basedOn: { game, innings, deliveries: facts.deliveries },
+      };
+    },
+  );
 }
