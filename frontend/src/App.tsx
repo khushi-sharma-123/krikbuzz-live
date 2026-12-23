@@ -6,6 +6,7 @@ type BeforeInstallPromptEvent = Event & {
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Login from './pages/Login';
+import HomePage from './pages/HomePage';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
 import CricketBall from './CricketBall';
@@ -1707,7 +1708,7 @@ function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) 
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [page, setPage] = useState<'login' | 'signup'>('login');
+  const [page, setPage] = useState<'home' | 'login' | 'signup'>('home');
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
@@ -1733,6 +1734,10 @@ function App() {
 
   if (user) {
     return user.role === 'admin' ? <AdminConsole user={user} onLogout={handleLogout} /> : <Dashboard user={user} onLogout={handleLogout} />;
+  }
+
+  if (page === 'home') {
+    return <HomePage onLogin={() => setPage('login')} onSignup={() => setPage('signup')} />;
   }
 
   if (page === 'signup') {
