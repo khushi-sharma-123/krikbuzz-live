@@ -133,6 +133,40 @@ function Dashboard({
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState('');
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installMessage, setInstallMessage] = useState('');
+
+  useEffect(() => {
+    const online = () => setIsOnline(true);
+    const offline = () => setIsOnline(false);
+    const installable = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const installed = () => {
+      setInstallPrompt(null);
+      setInstallMessage('Krikbuzz Live has been installed on this device.');
+    };
+    window.addEventListener('online', online);
+    window.addEventListener('offline', offline);
+    window.addEventListener('beforeinstallprompt', installable);
+    window.addEventListener('appinstalled', installed);
+    return () => {
+      window.removeEventListener('online', online);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('beforeinstallprompt', installable);
+      window.removeEventListener('appinstalled', installed);
+    };
+  }, []);
+
+  async function installApp() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    setInstallMessage(choice.outcome === 'accepted' ? 'Krikbuzz Live installation started.' : 'Installation was cancelled.');
+    setInstallPrompt(null);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -667,6 +701,26 @@ function Dashboard({
       </header>
 
       <main className="broadcast-shell w-full max-w-none space-y-6 px-4 py-8 sm:px-8 lg:px-10 2xl:px-14">
+        {!isOnline && (
+          <div role="status" className="flex items-center gap-3 rounded-xl border border-amber-300/30 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">
+            <Activity size={18} />
+            <span><strong>You're offline.</strong> Showing the last scorecard saved on this device. Live updates will resume when you're connected.</span>
+          </div>
+        )}
+        {isOnline && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300/20 bg-emerald-300/5 px-4 py-3">
+            <div>
+              <p className="text-sm font-bold text-emerald-100">Install Krikbuzz Live</p>
+              <p className="mt-1 text-xs text-gray-400">Add the cricket match centre to your home screen for an app-like experience and offline scorecard access.</p>
+              {installMessage && <p role="status" className="mt-1 text-xs text-emerald-200">{installMessage}</p>}
+            </div>
+            {installPrompt ? (
+              <button type="button" onClick={installApp} className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-emerald-200">Install app</button>
+            ) : (
+              <span className="text-xs text-gray-400">Use your browser menu → Install app / Add to Home Screen.</span>
+            )}
+          </div>
+        )}
         <TeamsDirectory />
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/20 bg-[#101a27] p-4 sm:p-5">
           <div className="flex items-start gap-3">
