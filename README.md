@@ -16,6 +16,7 @@ A full-stack live cricket match centre with real-time ball updates, fan predicti
 - Ask Match answers grounded in stored match data.
 - Admin simulator controls and manual scoring.
 - Browser push notifications for wicket alerts, backed by persisted subscriptions and a service worker.
+- Installable Progressive Web App (PWA) with offline app shell and cached last-known match scorecards.
 - Responsive React interface and admin scoring console.
 
 ## Tech stack
