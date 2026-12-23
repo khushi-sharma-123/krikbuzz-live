@@ -35,7 +35,7 @@ function Login({ onLogin, onSignup }: LoginProps) {
     <main className="auth-screen">
       <div className="auth-layout">
         <section className="auth-visual" aria-label="Krikbuzz Live introduction">
-          <div className="auth-brand"><span>KRiK</span>BUZZ LIVE</div>
+          <a href="/" className="auth-brand" aria-label="Back to Krikbuzz Live homepage"><span>KRiK</span>BUZZ LIVE <span className="ml-2 text-xs font-semibold tracking-normal text-emerald-100/50">← Home</span></a>
           <div className="auth-visual-copy">
             <span className="auth-eyebrow"><span className="live-dot" /> The game, closer than ever</span>
             <h1>Feel every ball. Own every moment.</h1>
