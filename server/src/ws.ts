@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from '@fastify/websocket';
 import { pool } from './db.js';
-import { bus } from './events.js';
+import { bus, type ChatDTO } from './events.js';
 import { BALL_COLUMNS, toBallDTO, type BallDTO, type BallRow } from './scoreboard.js';
 
 type Client = {
@@ -18,7 +18,7 @@ const MAX_BUFFERED = 5 * 1024 * 1024; // drop clients that stop reading
 export async function wsHub(app: FastifyInstance) {
   const clients = new Set<Client>();
 
-  const onBall = (ball: BallDTO) => {
+  const onChat = (message: ChatDTO) => {\n    const payload = JSON.stringify(message);\n    for (const c of clients) {\n      if (c.matchId === message.matchId && c.socket.readyState === 1) {\n        if (c.socket.bufferedAmount > MAX_BUFFERED) c.socket.terminate();\n        else c.socket.send(payload);\n      }\n    }\n  };\n\n  const onBall = (ball: BallDTO) => {
     const msg = JSON.stringify(ball); // serialise once for everyone
     for (const c of clients) {
       if (c.matchId !== ball.matchId) continue;
@@ -48,7 +48,7 @@ export async function wsHub(app: FastifyInstance) {
     }
   }
 
-  bus.on('ball', onBall);
+  bus.on('ball', onBall);\n  bus.on('chat', onChat);
 
   const heartbeat = setInterval(() => {
     for (const c of clients) {
@@ -63,7 +63,7 @@ export async function wsHub(app: FastifyInstance) {
 
   app.addHook('onClose', async () => {
     clearInterval(heartbeat);
-    bus.off('ball', onBall);
+    bus.off('ball', onBall);\n    bus.off('chat', onChat);
   });
 
   app.get<{ Querystring: { matchId?: string; since?: string } }>(
