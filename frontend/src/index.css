@@ -433,3 +433,62 @@ body::before {
 @media (max-width: 700px) {
   .broadcast-app { background-attachment: scroll; }
 }
+
+
+/* Animated night-stadium atmosphere: moving floodlight glow behind the UI */
+.broadcast-app {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  background-image:
+    linear-gradient(180deg, rgba(4, 11, 22, 0.48) 0%, rgba(5, 13, 25, 0.72) 45%, rgba(5, 12, 22, 0.88) 100%),
+    url("https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=2200&q=88");
+  background-position: center top;
+  background-size: cover;
+  background-attachment: fixed;
+}
+.broadcast-app::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  inset: -25%;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(34, 211, 238, .24), transparent 27%),
+    radial-gradient(ellipse at 88% 12%, rgba(59, 130, 246, .27), transparent 29%),
+    radial-gradient(ellipse at 52% 72%, rgba(16, 185, 129, .13), transparent 38%);
+  filter: blur(28px);
+  animation: stadium-light-drift 13s ease-in-out infinite alternate;
+}
+.broadcast-app::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0;
+  opacity: .24;
+  background:
+    linear-gradient(112deg, transparent 18%, rgba(125, 211, 252, .16) 34%, transparent 48%),
+    linear-gradient(248deg, transparent 38%, rgba(96, 165, 250, .14) 54%, transparent 68%);
+  background-size: 180% 100%, 160% 100%;
+  animation: floodlight-sweep 18s linear infinite;
+}
+.broadcast-app > * {
+  position: relative;
+  z-index: 1;
+}
+@keyframes stadium-light-drift {
+  0% { transform: translate3d(-2%, -1%, 0) scale(.96); opacity: .68; }
+  50% { transform: translate3d(2%, 1%, 0) scale(1.04); opacity: 1; }
+  100% { transform: translate3d(-1%, 2%, 0) scale(1); opacity: .78; }
+}
+@keyframes floodlight-sweep {
+  0% { background-position: 150% 0, -120% 0; }
+  100% { background-position: -40% 0, 80% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .broadcast-app::before, .broadcast-app::after { animation: none; }
+}
+@media (max-width: 700px) {
+  .broadcast-app { background-attachment: scroll; }
+}
