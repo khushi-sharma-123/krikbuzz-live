@@ -77,6 +77,38 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.equal(response.status, 403);
   });
 
+
+  await t.test('simulation and manual scoring reject anonymous users and fans', async () => {
+    const scoreBody = {
+      game: 1,
+      innings: 1,
+      batter: 'Test Batter',
+      bowler: 'Test Bowler',
+      runsBat: 1,
+      extras: 0,
+      extraType: null,
+      wicket: false,
+    };
+
+    for (const [path, body] of [
+      [`/api/matches/${matchId}/simulate`, { action: 'stop' }],
+      [`/api/matches/${matchId}/score`, scoreBody],
+    ]) {
+      const anonymous = await fetch(`${baseUrl}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      assert.equal(anonymous.status, 401, `${path} must reject anonymous requests`);
+
+      const fan = await request(path, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      assert.equal(fan.status, 403, `${path} must reject fan accounts`);
+    }
+  });
+
   await t.test('match list, detail and ball replay endpoints work', async () => {
     const list = await request('/api/matches');
     assert.equal(list.status, 200);
