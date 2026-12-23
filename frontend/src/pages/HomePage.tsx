@@ -19,7 +19,7 @@ type Props = { onLogin: () => void; onSignup: () => void };
 
 const rise = {
   hidden: { opacity: 0, y: 28 },
-  visible: { opacity: 1, y: 0, transition: { duration: .65, ease: [0.22, 1, 0.36, 1] } },
+  visible: { opacity: 1, y: 0, transition: { duration: .65, ease: [0.22, 1, 0.36, 1] as const } },
 };
 
 function flag(name: string) {
