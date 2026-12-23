@@ -5,6 +5,7 @@ import { MatchEngine } from './engine.js';
 import { BALL_COLUMNS, toBallDTO, type BallRow } from './scoreboard.js';
 import { emitBall } from './events.js';
 import { settlePredictionForBall } from './predictions.js';
+import { notifyWicket } from './push.js';
 
 /**
  * Drives the always-live demo match: stores one ball every SIM_BALL_MS,
@@ -119,6 +120,7 @@ private async tick(): Promise<void> {
 
     // Publish immediately; prediction scoring runs independently.
     emitBall(ball);
+    if (ball.wicket) void notifyWicket(ball).catch((err) => this.log.error({ err }, 'wicket notification failed'));
 
     void settlePredictionForBall(ball).catch((err) => {
       this.log.error({ err }, 'prediction scoring failed');
