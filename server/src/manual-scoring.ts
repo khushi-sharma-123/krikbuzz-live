@@ -6,6 +6,7 @@ import { SIM_OVERS } from './config.js';
 import { BALL_COLUMNS, computeScoreboard, toBallDTO, type BallRow } from './scoreboard.js';
 import { emitBall } from './events.js';
 import { settlePredictionForBall } from './predictions.js';
+import { notifyWicket } from './push.js';
 import type { Simulator } from './simulator.js';
 
 const scoreBody = z.object({
@@ -170,6 +171,7 @@ export async function registerManualScoringRoutes(app: FastifyInstance, sim: Sim
 
       if (committedBall) {
         emitBall(committedBall);
+        if (committedBall.wicket) void notifyWicket(committedBall).catch((err) => req.log.error({ err }, 'wicket notification failed'));
         void settlePredictionForBall(committedBall).catch((err) => {
           req.log.error({ err }, 'prediction scoring failed after manual ball');
         });
