@@ -4,7 +4,7 @@ import Login from './pages/Login';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
 import CricketBall from './CricketBall';
-import { Activity, Radio, UserRound, Target, MessageSquareText, Clock3 } from 'lucide-react';
+import { Activity, Radio, UserRound, Target, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
 
 type Scoreboard = {
   game: number | null;
@@ -101,6 +101,15 @@ function Dashboard({
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
 
   const lastSeq = useRef(0);
+  const [voiceCommentary, setVoiceCommentary] = useState(false);
+  useEffect(() => {
+    if (!voiceCommentary || !balls[0] || !('speechSynthesis' in window)) return;
+    const ball = balls[0];
+    const utterance = new SpeechSynthesisUtterance(ball.commentary ?? `${ball.batter} scored ${ball.runs} run(s).`);
+    utterance.rate = 1.02; utterance.volume = 0.9;
+    window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
+    return () => window.speechSynthesis.cancel();
+  }, [voiceCommentary, balls[0]?.seq]);
 
   const loadMatch = useCallback(async (matchId?: string) => {
     const response = await fetch('/api/matches');
@@ -640,7 +649,7 @@ function Dashboard({
                     <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">Live from the middle</p>
                     <h3 className="mt-1 text-lg font-black">Commentary desk</h3>
                   </div>
-                  <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400"><Clock3 size={13}/> Ball updates</span>
+                  <div className="flex items-center gap-3"><button type="button" onClick={() => { if (voiceCommentary) window.speechSynthesis?.cancel(); setVoiceCommentary(v => !v); }} disabled={!('speechSynthesis' in window)} aria-pressed={voiceCommentary} className="flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-[10px] font-bold uppercase text-emerald-200 disabled:opacity-40">{voiceCommentary ? <Volume2 size={13}/> : <VolumeX size={13}/>} {voiceCommentary ? 'Voice on' : 'Voice off'}</button><span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400"><Clock3 size={13}/> Ball updates</span></div>
                 </div>
                 {balls.length ? (
                   <div className="mt-5 space-y-3">
@@ -951,6 +960,22 @@ function Dashboard({
   );
 }
 
+function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) {
+ const [matchId,setMatchId]=useState('demo'),[status,setStatus]=useState('Ready'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+ async function control(action:'start'|'stop'|'reset'){
+  setBusy(true);setNotice('');setError('');
+  try{const response=await authFetch(`/api/matches/${matchId}/simulate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});const data=await response.json();if(!response.ok)throw new Error(data.message??data.error??'Unable to control simulator');setStatus(data.status==='running'?'Simulator running':'Simulator stopped');setNotice(action==='reset'?'New demo game started.':action==='start'?'Live simulation started.':'Live simulation stopped.');}
+  catch(e){setError(e instanceof Error?e.message:'Request failed.')}finally{setBusy(false)}
+ }
+ return <div className="min-h-screen bg-[#080d16] text-white"><header className="sticky top-0 z-20 border-b border-emerald-300/15 bg-[#090d13]/95 px-5 py-4"><div className="mx-auto flex max-w-[1500px] items-center justify-between"><div><p className="font-black"><span className="text-emerald-400">KRIK</span>BUZZ LIVE</p><p className="text-[10px] uppercase tracking-[.2em] text-gray-500">Pro scoring console</p></div><div className="flex items-center gap-3"><span className="hidden text-sm text-gray-300 sm:block">{user.name} · Admin</span><button onClick={onLogout} className="rounded-lg border border-red-400/30 px-3 py-2 text-sm text-red-300">Logout</button></div></div></header>
+ <main className="admin-console mx-auto max-w-[1500px] space-y-5 px-4 py-7 sm:px-6"><section><p className="text-[10px] font-black uppercase tracking-[.25em] text-emerald-300">Match operations / control room</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Pro Scoring Console</h1><p className="mt-1 text-sm text-gray-400">Admin match operations and simulator control.</p></section>
+ {notice&&<div role="status" className="rounded-xl border border-emerald-300/20 bg-emerald-300/10 p-3 text-sm text-emerald-200">{notice}</div>}{error&&<div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error}</div>}
+ <section className="grid gap-5 xl:grid-cols-[1.3fr_.7fr]"><div className="admin-panel rounded-2xl border border-white/10 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Live match control</p><h2 className="mt-1 text-xl font-black">Scoring operations</h2></div><label className="text-xs text-gray-400">Match ID <input value={matchId} onChange={e=>setMatchId(e.target.value)} className="ml-2 w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-2 text-white"/></label></div>
+ <div className="mt-5 grid gap-4 md:grid-cols-2"><div className="rounded-xl border border-white/10 bg-black/20 p-4"><p className="text-xs font-bold uppercase tracking-widest text-gray-400">Simulator status</p><p className="mt-3 text-lg font-black">{status}</p><p className="mt-2 text-xs text-gray-500">Uses the existing admin-protected simulator API.</p></div><div className="grid gap-2"><button disabled={busy||!matchId.trim()} onClick={()=>control('start')} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 font-bold text-[#04130d] disabled:opacity-50"><Play size={17}/> Start simulation</button><button disabled={busy||!matchId.trim()} onClick={()=>control('stop')} className="flex items-center justify-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 font-bold text-amber-200 disabled:opacity-50"><Pause size={17}/> Pause simulation</button><button disabled={busy||!matchId.trim()} onClick={()=>control('reset')} className="flex items-center justify-center gap-2 rounded-xl border border-red-300/20 bg-red-300/10 px-4 py-3 font-bold text-red-200 disabled:opacity-50"><RotateCcw size={17}/> Reset / new game</button></div></div></div>
+ <aside className="admin-panel rounded-2xl border border-white/10 p-5"><div className="flex items-center gap-2 text-emerald-300"><Gauge size={18}/><h2 className="font-bold">Control room</h2></div><ul className="mt-4 space-y-3 text-sm leading-relaxed text-gray-300"><li>• Admin role is required by the server.</li><li>• Ball updates continue through WebSocket.</li><li>• Fans retain the broadcast match centre.</li><li>• Manual ball entry needs a separate backend endpoint; this console does not pretend to support it yet.</li></ul></aside></section>
+ <section className="grid gap-4 md:grid-cols-3"><div className="admin-tile rounded-2xl border border-white/10 p-5"><ChartNoAxesColumn className="text-emerald-300"/><p className="mt-3 font-bold">Live feed</p><p className="mt-1 text-xs text-gray-400">Sequence-numbered deliveries.</p></div><div className="admin-tile rounded-2xl border border-white/10 p-5"><ShieldCheck className="text-emerald-300"/><p className="mt-3 font-bold">Role protection</p><p className="mt-1 text-xs text-gray-400">Admin-only simulator controls.</p></div><div className="admin-tile rounded-2xl border border-white/10 p-5"><Activity className="text-emerald-300"/><p className="mt-3 font-bold">Broadcast centre</p><p className="mt-1 text-xs text-gray-400">Live score, predictions and voice commentary.</p></div></section></main></div>
+}
+
 function App() {
   const [user, setUser] = useState<User | null>(null);
   const [page, setPage] = useState<'login' | 'signup'>('login');
@@ -978,7 +1003,7 @@ function App() {
   }
 
   if (user) {
-    return <Dashboard user={user} onLogout={handleLogout} />;
+    return user.role === 'admin' ? <AdminConsole user={user} onLogout={handleLogout} /> : <Dashboard user={user} onLogout={handleLogout} />;
   }
 
   if (page === 'signup') {
