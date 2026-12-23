@@ -705,3 +705,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .broadcast-app::before, .broadcast-app::after { animation: none !important; }
   .broadcast-shell button, .auth-primary { transition: none !important; }
 }
+
+.kb-nav-link {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: .55rem .8rem;
+  color: #a9bbce;
+  font-size: .75rem;
+  font-weight: 750;
+  transition: color .18s, border-color .18s, background .18s;
+}
+.kb-nav-link:hover {
+  color: #e9fff7;
+  border-color: rgba(85,230,176,.22);
+  background: rgba(85,230,176,.07);
+}
+#match-centre, #teams-directory, #predictions, #leaderboard, #ai-studio, #fan-chat { scroll-margin-top: 96px; }
