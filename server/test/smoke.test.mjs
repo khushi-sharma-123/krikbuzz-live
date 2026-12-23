@@ -72,6 +72,21 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.equal(unauthenticated.status, 401);
   });
 
+  await t.test('push configuration is public and subscription writes require authentication', async () => {
+    const config = await fetch(`${baseUrl}/api/push/config`);
+    assert.equal(config.status, 200);
+    const data = await config.json();
+    assert.equal(typeof data.enabled, 'boolean');
+    assert.equal(data.enabled ? typeof data.publicKey === 'string' : data.publicKey === null, true);
+
+    const anonymous = await fetch(`${baseUrl}/api/push/subscribe`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ matchId, subscription: {} }),
+    });
+    assert.equal(anonymous.status, 401);
+  });
+
   await t.test('fan cannot access admin-only route', async () => {
     const response = await request('/api/admin/ping');
     assert.equal(response.status, 403);
