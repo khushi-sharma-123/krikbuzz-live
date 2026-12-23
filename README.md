@@ -9,6 +9,7 @@ A full-stack live cricket match centre with real-time ball updates, fan predicti
 - Live scorecards and ball-by-ball history.
 - WebSocket delivery of ball events, chat messages, and commentary.
 - Sequence-numbered ball replay on reconnect.
+- Optional Redis Pub/Sub for sharing live events across multiple backend instances.
 - Over predictions, points, and leaderboard.
 - Authenticated fan chat with rate limiting and AI moderation.
 - Asynchronous AI commentary with factual local fallback.
@@ -21,6 +22,7 @@ A full-stack live cricket match centre with real-time ball updates, fan predicti
 - Frontend: React, TypeScript, Vite, Tailwind CSS, Framer Motion.
 - Backend: Node.js, TypeScript, Fastify, WebSockets.
 - Database: PostgreSQL using pg and SQL schema setup.
+- Live event distribution: in-process event bus, with optional Redis Pub/Sub for multi-instance fan-out.
 - AI: Groq API.
 - Validation and tests: Zod and Node.js built-in test runner.
 
@@ -38,6 +40,7 @@ krikbuzz-live/
 - npm.
 - PostgreSQL database.
 - Groq API key for AI moderation, commentary, and Ask Match.
+- Redis is optional for local single-instance development and required for shared live-event fan-out across multiple backend instances.
 
 ## Local setup
 
@@ -62,12 +65,16 @@ GROQ_API_KEY=your-groq-api-key
 GROQ_MODERATION_MODEL=openai/gpt-oss-120b
 # Optional: separate model for commentary and Ask Match
 GROQ_AI_MODEL=openai/gpt-oss-120b
+# Optional: enable cross-instance live events with a Redis connection URL
+# REDIS_URL=rediss://default:YOUR_PASSWORD@YOUR_REDIS_HOST:6379
 SIM_AUTOSTART=true
 SIM_OVERS=5
 SIM_BALL_MS=2000
 ~~~
 
 The database schema is initialized by the server at startup. If admin credentials are configured, the matching account is created or updated with the admin role at startup. Keep these credentials private.
+
+When REDIS_URL is absent, the server uses its existing in-process event bus (suitable for one backend instance). When REDIS_URL is set, the server connects to Redis Pub/Sub and forwards ball, chat, and commentary events to other instances. All instances that should share events must use the same Redis deployment and channel configuration. If Redis is configured but unavailable at startup, the server exits rather than silently running without cross-instance fan-out.
 
 Start the backend:
 
@@ -144,12 +151,13 @@ The automated suite covers authentication, admin-only scoring and simulation aut
 
 - Configure environment variables in the hosting provider; never upload .env or expose API keys in the frontend.
 - Use managed PostgreSQL and a strong, unique JWT_SECRET of at least 32 characters.
+- For multiple backend instances, configure the same REDIS_URL on every instance to share live ball, chat, and commentary events.
 - Route HTTP /api requests and WebSocket /ws upgrades to the backend. Serve the frontend on the same origin or use a reverse proxy that preserves these paths.
 - Enable HTTPS/WSS in production.
-- The current WebSocket fan-out uses an in-process event bus. Run a single backend instance until shared pub/sub (such as Redis) is implemented. Multiple independent instances will not automatically share live events.
+- Redis Pub/Sub distributes live events but is not a durable message queue. PostgreSQL ball history remains the source for reconnect replay; chat history is read from PostgreSQL.
 - Load-test before making concurrency or availability claims. The automated WebSocket test checks correctness; it does not prove support for 100,000 concurrent connections.
 - Set SIM_AUTOSTART=false when the demo simulator should not start automatically.
 
 ## Current scope and limitations
 
-This project currently uses a demo match simulator and a single-process event bus. It is not connected to an official live cricket data provider. Team/player directory entries are reference content, not a verified live squad feed. AI output is best-effort and falls back to factual local commentary when the provider is unavailable or rate-limited.
+This project currently uses a demo match simulator and is not connected to an official live cricket data provider. Team/player directory entries are reference content, not a verified live squad feed. AI output is best-effort and falls back to factual local commentary when the provider is unavailable or rate-limited.
