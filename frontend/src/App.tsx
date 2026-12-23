@@ -1,3 +1,8 @@
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+};
+
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Login from './pages/Login';
