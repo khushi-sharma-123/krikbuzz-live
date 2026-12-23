@@ -760,7 +760,7 @@ function Dashboard({
               <p className="text-xs capitalize text-gray-400">{user.role}</p>
             </div>
             {onAdmin && (
-              <button onClick={onAdmin} className="rounded-lg border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-300/20">
+              <button onClick={onAdmin} className="kb-admin-launch rounded-lg px-3 py-2 text-sm font-bold transition">
                 Pro Scoring Console
               </button>
             )}
@@ -795,17 +795,17 @@ function Dashboard({
             )}
           </div>
         )}
-        <section id="provider-matches" className="scroll-mt-24 rounded-2xl border border-sky-300/15 bg-[#0d1926]/90 p-4 sm:p-5">
+        <section id="provider-matches" className="kb-provider-section scroll-mt-24 rounded-2xl p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-sky-300">CricketData.org · external feed</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">CricketData.org · external feed</p>
               <h2 className="mt-1 text-lg font-black sm:text-xl">Match centre</h2>
               <p className="mt-1 text-xs text-gray-400">Provider scorecards · updates may be delayed</p>
-              <p className="mt-1 text-[11px] text-sky-200/80">Your simulator match is shown separately below. The Live filter counts only matches currently marked live by CricketData.org.</p>
+              <p className="mt-1 text-[11px] text-emerald-100/80">Your simulator match is shown separately below. The Live filter counts only matches currently marked live by CricketData.org.</p>
             </div>
             <div className="flex items-center gap-2">
               {providerCachedAt && <span className="hidden text-[10px] text-gray-500 sm:inline">Updated {new Date(providerCachedAt).toLocaleTimeString()}</span>}
-              <button type="button" onClick={() => setShowAllProviderMatches(v => !v)} className="rounded-lg border border-sky-300/30 px-3 py-2 text-xs font-bold text-sky-200 hover:bg-sky-300/10">
+              <button type="button" onClick={() => setShowAllProviderMatches(v => !v)} className="rounded-lg border border-emerald-300/30 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-300/10">
                 {showAllProviderMatches ? 'Show less' : 'View all matches'}
               </button>
             </div>
@@ -820,7 +820,7 @@ function Dashboard({
             <>
               <div className="mt-4 flex flex-wrap gap-2" aria-label="Filter provider matches">
                 {(['live','upcoming','completed','all'] as const).map(filter => (
-                  <button key={filter} type="button" onClick={() => { setProviderFilter(filter); setShowAllProviderMatches(filter === 'all'); }} className={`rounded-full px-3 py-1.5 text-[11px] font-bold capitalize transition ${providerFilter === filter ? 'bg-sky-300 text-slate-950' : 'border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10'}`}>
+                  <button key={filter} type="button" onClick={() => { setProviderFilter(filter); setShowAllProviderMatches(filter === 'all'); }} className={`rounded-full px-3 py-1.5 text-[11px] font-bold capitalize transition ${providerFilter === filter ? 'bg-emerald-300 text-emerald-950' : 'border border-emerald-200/15 bg-emerald-950/30 text-emerald-100/75 hover:bg-emerald-900/45'}`}>
                     {filter === 'all' ? 'All matches' : filter}
                     <span className="ml-1 opacity-70">({filter === 'live' ? providerMatches.filter(m => m.matchStarted && !m.matchEnded).length : filter === 'upcoming' ? providerMatches.filter(m => !m.matchStarted).length : filter === 'completed' ? providerMatches.filter(m => m.matchEnded).length : providerMatches.length})</span>
                   </button>
@@ -832,7 +832,7 @@ function Dashboard({
                 return visible.length ? (
                   <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                     {visible.map(item => (
-                      <button key={item.id} type="button" onClick={() => setSelectedProviderMatch(item)} className="group rounded-xl border border-white/10 bg-[#111f2d] p-3 text-left transition hover:-translate-y-0.5 hover:border-sky-300/50 hover:bg-[#15283a] focus:outline-none focus:ring-2 focus:ring-sky-300/60">
+                      <button key={item.id} type="button" onClick={() => setSelectedProviderMatch(item)} className="kb-provider-match group rounded-xl p-3 text-left transition hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-emerald-300/60">
                         <div className="flex items-start justify-between gap-2">
                           <span className="line-clamp-2 text-xs font-bold leading-snug text-white">{item.name}</span>
                           <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black uppercase ${item.matchEnded ? 'bg-white/10 text-gray-400' : item.matchStarted ? 'bg-emerald-300/10 text-emerald-200' : 'bg-sky-300/10 text-sky-200'}`}>{item.matchEnded ? 'Result' : item.matchStarted ? 'Live' : 'Upcoming'}</span>
@@ -847,7 +847,7 @@ function Dashboard({
                         </div>
                         <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-2">
                           <span className="truncate text-[10px] text-gray-500">{item.matchType?.toUpperCase() ?? 'CRICKET'} · {item.date ?? 'Date TBA'}</span>
-                          <span className="shrink-0 text-[10px] font-bold text-sky-300 group-hover:text-sky-200">Details ↗</span>
+                          <span className="shrink-0 text-[10px] font-bold text-emerald-300 group-hover:text-emerald-200">Details ↗</span>
                         </div>
                       </button>
                     ))}
@@ -860,10 +860,10 @@ function Dashboard({
         </section>
         {selectedProviderMatch && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedProviderMatch(null); }}>
-            <section role="dialog" aria-modal="true" aria-labelledby="provider-match-title" className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-sky-300/20 bg-[#0d1926] p-5 shadow-2xl sm:p-7">
+            <section role="dialog" aria-modal="true" aria-labelledby="provider-match-title" className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-emerald-300/20 bg-[#082116] p-5 shadow-2xl sm:p-7">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-sky-300">Match scorecard</p>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Match scorecard</p>
                   <h2 id="provider-match-title" className="mt-2 text-xl font-black text-white">{selectedProviderMatch.name}</h2>
                   <p className="mt-2 text-xs text-gray-400">{[selectedProviderMatch.matchType?.toUpperCase(),selectedProviderMatch.venue,selectedProviderMatch.date].filter(Boolean).join(' · ')}</p>
                 </div>
