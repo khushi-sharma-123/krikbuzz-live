@@ -1721,7 +1721,7 @@ function App() {
   function handleLogout() {
     logout();
     setUser(null);
-    setPage('login');
+    setPage('home');
   }
 
   if (checking) {
