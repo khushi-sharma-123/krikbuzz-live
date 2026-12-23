@@ -1038,9 +1038,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .broadcast-app [class*="text-green-400"],
 .broadcast-app [class*="text-emerald-300"],
 .admin-console [class*="text-green-400"] { color: #86efac !important; }
-.broadcast-app [class*="bg-emerald-300"],
-.broadcast-app [class*="bg-green-500"],
-.admin-console [class*="bg-emerald-300"] { color: #052012; }
+/* Keep text contrast controlled by each component, not its background utility. */
 @media (max-width: 760px) {
   .auth-screen { padding: 1rem .75rem !important; }
   .auth-layout { border-radius: 22px !important; }
@@ -1049,4 +1047,61 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 @media (prefers-reduced-motion: reduce) {
   .broadcast-app::before, .admin-console::before { animation: none !important; }
+}
+
+
+/* High-contrast emerald controls and provider match centre */
+.broadcast-app .kb-admin-launch {
+  color: #d1fae5 !important;
+  background: linear-gradient(120deg, rgba(16,185,129,.24), rgba(22,101,52,.36)) !important;
+  border: 1px solid rgba(110,231,183,.58) !important;
+  box-shadow: inset 0 1px 0 rgba(236,253,245,.08), 0 0 22px rgba(16,185,129,.12);
+  text-shadow: 0 1px 1px rgba(0,0,0,.35);
+}
+.broadcast-app .kb-admin-launch:hover {
+  color: #ffffff !important;
+  background: linear-gradient(120deg, rgba(16,185,129,.4), rgba(22,101,52,.52)) !important;
+  border-color: rgba(167,243,208,.85) !important;
+  box-shadow: 0 8px 28px rgba(16,185,129,.2);
+  transform: translateY(-1px);
+}
+.broadcast-app .kb-provider-section {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(16,185,129,.12), transparent 48%),
+    linear-gradient(135deg, rgba(7,37,23,.96), rgba(5,27,18,.96)) !important;
+  border: 1px solid rgba(110,231,183,.2) !important;
+  box-shadow: 0 20px 55px rgba(0,0,0,.18), inset 0 1px 0 rgba(236,253,245,.035);
+}
+.broadcast-app .kb-provider-match {
+  background: linear-gradient(145deg, rgba(13,43,29,.96), rgba(8,31,21,.98)) !important;
+  border: 1px solid rgba(110,231,183,.17) !important;
+  box-shadow: inset 0 1px 0 rgba(236,253,245,.035);
+}
+.broadcast-app .kb-provider-match:hover {
+  background: linear-gradient(145deg, rgba(17,58,38,.98), rgba(9,39,26,.99)) !important;
+  border-color: rgba(110,231,183,.48) !important;
+  box-shadow: 0 12px 32px rgba(0,0,0,.2), 0 0 24px rgba(16,185,129,.08);
+}
+.broadcast-app .kb-provider-match .text-sky-300,
+.broadcast-app .kb-provider-match .text-sky-200 {
+  color: #86efac !important;
+}
+.broadcast-app .kb-provider-section [class*="bg-sky-300"] {
+  background: linear-gradient(110deg, #86efac, #34d399) !important;
+  color: #052012 !important;
+}
+.broadcast-app .kb-provider-section [class*="text-sky-300"],
+.broadcast-app .kb-provider-section [class*="text-sky-200"] {
+  color: #a7f3d0 !important;
+}
+.broadcast-app .kb-provider-section [class*="border-sky-"] {
+  border-color: rgba(110,231,183,.25) !important;
+}
+.broadcast-app .kb-provider-section [role="dialog"] {
+  background: linear-gradient(145deg, #0b2b1c, #061b12) !important;
+}
+.broadcast-app .kb-provider-section button:focus-visible,
+.broadcast-app .kb-admin-launch:focus-visible {
+  outline: 2px solid #86efac;
+  outline-offset: 3px;
 }
