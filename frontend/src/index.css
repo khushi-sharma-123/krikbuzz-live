@@ -1105,3 +1105,166 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   outline: 2px solid #86efac;
   outline-offset: 3px;
 }
+
+
+/* ===== KRiKBUZZ LIVE: ONE SITE-WIDE EMERALD DESIGN SYSTEM ===== */
+:root {
+  --kb-bg: #04140c;
+  --kb-panel: rgba(7, 30, 19, .88);
+  --kb-panel-raised: rgba(11, 43, 27, .92);
+  --kb-line: rgba(110, 231, 183, .18);
+  --kb-line-strong: rgba(110, 231, 183, .38);
+  --kb-mint: #a7f3d0;
+  --kb-green: #4ade80;
+  --kb-lime: #bef264;
+  --kb-text: #ecfdf5;
+  --kb-muted: #9bb8a8;
+}
+html { background: var(--kb-bg); scrollbar-color: #176b45 #04140c; }
+body {
+  color: var(--kb-text);
+  background:
+    radial-gradient(ellipse at 12% 8%, rgba(22,163,74,.18), transparent 34%),
+    radial-gradient(ellipse at 88% 36%, rgba(132,204,22,.09), transparent 32%),
+    linear-gradient(145deg, #04140c 0%, #071b12 48%, #06140e 100%);
+}
+::selection { background: rgba(74,222,128,.42); color: #f0fdf4; }
+:focus-visible { outline-color: #86efac; }
+
+/* Consistent surfaces across match centre, teams, predictions, AI, chat and admin. */
+.broadcast-app .glass-card,
+.broadcast-app .cricket-card,
+.broadcast-app .admin-tile,
+.broadcast-app .admin-panel,
+.broadcast-app section[class*="rounded-2xl"][class*="border"],
+.broadcast-app div[class*="rounded-2xl"][class*="border"],
+.broadcast-app div[class*="rounded-xl"][class*="border"],
+.admin-console .glass-card,
+.admin-console .cricket-card,
+.admin-console section[class*="rounded-2xl"][class*="border"],
+.admin-console div[class*="rounded-2xl"][class*="border"] {
+  background-color: var(--kb-panel);
+  border-color: var(--kb-line);
+  box-shadow: 0 16px 46px rgba(0,0,0,.19), inset 0 1px 0 rgba(236,253,245,.035);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  backdrop-filter: blur(16px) saturate(125%);
+}
+.broadcast-app .glass-card:hover,
+.broadcast-app .cricket-card:hover,
+.broadcast-app .admin-tile:hover,
+.broadcast-app section[class*="rounded-2xl"][class*="border"]:hover,
+.broadcast-app div[class*="rounded-xl"][class*="border"]:hover {
+  border-color: var(--kb-line-strong);
+  box-shadow: 0 20px 52px rgba(0,0,0,.24), 0 0 28px rgba(16,185,129,.07);
+}
+
+/* Remove the last competing blue accents throughout the logged-in experience. */
+.broadcast-app [class*="text-sky-"],
+.admin-console [class*="text-sky-"] { color: var(--kb-mint) !important; }
+.broadcast-app [class*="border-sky-"],
+.admin-console [class*="border-sky-"] { border-color: var(--kb-line-strong) !important; }
+.broadcast-app [class*="ring-sky-"],
+.admin-console [class*="ring-sky-"] { --tw-ring-color: rgba(110,231,183,.55) !important; }
+.broadcast-app [class*="bg-sky-300"],
+.admin-console [class*="bg-sky-300"] {
+  background: linear-gradient(110deg, #86efac, #34d399) !important;
+  color: #052012 !important;
+}
+.broadcast-app [class*="bg-[#111f2d"],
+.broadcast-app [class*="bg-[#101a27"],
+.broadcast-app [class*="bg-[#0d1926"],
+.broadcast-app [class*="bg-[#142b2a"],
+.admin-console [class*="bg-[#111f2d"],
+.admin-console [class*="bg-[#101a27"],
+.admin-console [class*="bg-[#0d1926"] {
+  background: linear-gradient(145deg, rgba(11,43,27,.96), rgba(5,25,16,.98)) !important;
+}
+
+/* Buttons feel responsive and consistent without changing their actions. */
+.broadcast-app button,
+.admin-console button,
+.auth-screen button,
+.kb-home button {
+  transition:
+    transform .22s cubic-bezier(.2,.8,.2,1),
+    box-shadow .22s ease,
+    border-color .22s ease,
+    background-color .22s ease,
+    filter .22s ease;
+}
+.broadcast-app button:hover:not(:disabled),
+.admin-console button:hover:not(:disabled),
+.auth-screen button:hover:not(:disabled),
+.kb-home button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.broadcast-app button:active:not(:disabled),
+.admin-console button:active:not(:disabled),
+.auth-screen button:active:not(:disabled),
+.kb-home button:active:not(:disabled) { transform: translateY(1px) scale(.985); }
+.broadcast-app button:disabled,
+.admin-console button:disabled { cursor: not-allowed; opacity: .48; }
+
+/* Form fields in every feature share the same readable dark-glass treatment. */
+.broadcast-app input:not([type="checkbox"]):not([type="radio"]),
+.broadcast-app textarea,
+.broadcast-app select,
+.admin-console input:not([type="checkbox"]):not([type="radio"]),
+.admin-console textarea,
+.admin-console select {
+  color: #ecfdf5;
+  background-color: rgba(2,18,11,.72);
+  border-color: rgba(110,231,183,.2);
+}
+.broadcast-app input::placeholder,
+.broadcast-app textarea::placeholder,
+.admin-console input::placeholder,
+.admin-console textarea::placeholder { color: #789989; }
+.broadcast-app input:focus,
+.broadcast-app textarea:focus,
+.broadcast-app select:focus,
+.admin-console input:focus,
+.admin-console textarea:focus,
+.admin-console select:focus {
+  border-color: #4ade80 !important;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgba(74,222,128,.12), 0 0 22px rgba(16,185,129,.07);
+}
+
+/* A little motion across all dashboard sections, not just the landing hero. */
+.broadcast-app .kb-nav-link,
+.broadcast-app .kb-match-card,
+.broadcast-app .kb-feature-tile,
+.broadcast-app .cricket-card,
+.broadcast-app .glass-card,
+.broadcast-app .admin-tile {
+  will-change: transform;
+}
+.broadcast-app .kb-nav-link { transition: color .2s ease, background .2s ease, transform .2s ease; }
+.broadcast-app .kb-nav-link:hover { transform: translateY(-1px); }
+.broadcast-app .live-dot { box-shadow: 0 0 14px rgba(248,113,113,.45); }
+.broadcast-app .score-highlight {
+  color: var(--kb-lime);
+  text-shadow: 0 0 24px rgba(190,242,100,.22);
+}
+.auth-screen .auth-layout {
+  animation: kb-panel-enter .7s cubic-bezier(.2,.8,.2,1) both;
+}
+.auth-screen .auth-visual-copy { animation: kb-copy-enter .85s .12s both; }
+.auth-screen .auth-form-inner { animation: kb-copy-enter .75s .2s both; }
+@keyframes kb-panel-enter {
+  from { opacity: 0; transform: translateY(18px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes kb-copy-enter {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
