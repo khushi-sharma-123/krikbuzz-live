@@ -19,7 +19,7 @@ if (!jwtSecret || jwtSecret.length < 32) {
 }
 
 // Only trust forwarded client IP headers when deployment explicitly sits behind a trusted proxy.
-const app = Fastify({ logger: true, trustProxy: process.env.TRUST_PROXY === 'true' ? 1 : false });
+const app = Fastify({ logger: true, trustProxy: process.env.TRUST_PROXY === 'true' ? (_address, hop) => hop < 1 : false });
 
 // Accept an empty body on JSON requests (e.g. POST /simulate with no payload).
 app.removeContentTypeParser('application/json');
