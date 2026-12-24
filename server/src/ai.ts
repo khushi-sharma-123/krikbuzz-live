@@ -49,20 +49,20 @@ async function gemini(prompt: string, maxTokens = 300): Promise<string> {
   return answer.slice(0, 1200);
 }
 
-// Use Groq first and Gemini as a server-side backup. Both providers receive
-// only the verified match facts assembled by the route.
+// Use Gemini first (the verified primary provider) and Groq as a server-side
+// fallback. Both providers receive only verified match facts assembled by the route.
 async function answerWithAi(prompt: string, maxTokens = 300): Promise<string> {
   const errors: string[] = [];
-  if (process.env.GROQ_API_KEY) {
+  if (process.env.GEMINI_API_KEY) {
     try {
-      return await groq(prompt, maxTokens);
+      return await gemini(prompt, maxTokens);
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
     }
   }
-  if (process.env.GEMINI_API_KEY) {
+  if (process.env.GROQ_API_KEY) {
     try {
-      return await gemini(prompt, maxTokens);
+      return await groq(prompt, maxTokens);
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
     }
