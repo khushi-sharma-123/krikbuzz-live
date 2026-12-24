@@ -412,7 +412,8 @@ function Dashboard({
       : data.matches.find((item) => item.id === 'demo') ?? data.matches[0];
 
     setMatch(selected);
-    lastSeq.current = Math.max(lastSeq.current, selected.score.lastSeq);
+    // Do not advance the replay cursor from a scoreboard snapshot: it may
+    // include deliveries this client has not received over the socket.
   }, []);
 
   // Load the match and recent ball history.
