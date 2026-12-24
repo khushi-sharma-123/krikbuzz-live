@@ -70,9 +70,6 @@ async function answerWithAi(prompt: string, maxTokens = 300): Promise<string> {
   throw new Error(errors.length ? errors.join('; ') : 'No AI provider API key is configured');
 }
 
-let lastCommentaryAiCallAt = 0;
-let commentaryCooldownUntil = 0;
-
 function fallbackCommentary(ball: BallDTO): string {
   const player = ball.batter || 'The batter';
   const bowler = ball.bowler || 'The bowler';
@@ -94,51 +91,118 @@ async function saveAndBroadcastCommentary(ball: BallDTO, commentary: string): Pr
   if (result.rowCount) emitCommentary({ type: 'commentary', matchId: ball.matchId, seq: ball.seq, commentary });
 }
 
-async function createCommentary(ball: BallDTO): Promise<void> {
-  const now = Date.now();
-  // Groq free tiers have request-per-minute limits. Keep a conservative
-  // per-process 60-second interval so chat moderation and Ask Match have more of the shared free-tier quota; use factual local commentary between AI calls.
-  if (now < commentaryCooldownUntil || now - lastCommentaryAiCallAt < 60000) {
-    try {
-      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
-    } catch (error) {
-      console.error('Fallback commentary could not be saved', error);
-    }
-    return;
-  }
+async function enqueueCommentary(ball: BallDTO): Promise<void> {
+  await pool.query(
+    `insert into commentary_jobs (match_id, seq, payload)
+     values ($1, $2, $3::jsonb)
+     on conflict (match_id, seq) do nothing`,
+    [ball.matchId, ball.seq, JSON.stringify(ball)],
+  );
+}
 
-  lastCommentaryAiCallAt = now;
+function commentaryPrompt(ball: BallDTO): string {
+  return `Write one lively, factual cricket commentary line in no more than 25 words for this delivery. Use only the supplied facts. Do not invent field placements, intent, pressure, partnerships or match situation. Return only the commentary line. Delivery facts: ${JSON.stringify({
+    innings: ball.innings, over: ball.over + 1, ball: ball.ballInOver,
+    batter: ball.batter, bowler: ball.bowler, runs: ball.runs,
+    runsBat: ball.runsBat, extras: ball.extras, extraType: ball.extraType,
+    wicket: ball.wicket, legal: ball.isLegal, result: ball.label,
+  })}`;
+}
+
+type CommentaryJob = { match_id: string; seq: number; payload: BallDTO; attempts: number };
+
+async function processCommentaryJob(): Promise<void> {
+  const client = await pool.connect();
+  let job: CommentaryJob | undefined;
   try {
-    const prompt = `Write one lively, factual cricket commentary line (maximum 25 words) for this delivery. Use only these facts; do not invent field placements or match situation. Return only the line. Data: ${JSON.stringify({
-      innings: ball.innings, over: ball.over + 1, ball: ball.ballInOver,
-      batter: ball.batter, bowler: ball.bowler, runs: ball.runs,
-      runsBat: ball.runsBat, extras: ball.extras, extraType: ball.extraType,
-      wicket: ball.wicket, legal: ball.isLegal, result: ball.label,
-    })}`;
-    const commentary = await groq(prompt, 70);
-    await saveAndBroadcastCommentary(ball, commentary);
+    await client.query('BEGIN');
+    const claimed = await client.query<CommentaryJob>(
+      `select match_id, seq, payload, attempts
+       from commentary_jobs
+       where (status = 'pending' and available_at <= now())
+          or (status = 'processing' and locked_until < now())
+       order by created_at
+       for update skip locked
+       limit 1`,
+    );
+    if (!claimed.rows.length) {
+      await client.query('COMMIT');
+      return;
+    }
+    job = claimed.rows[0];
+    await client.query(
+      `update commentary_jobs
+       set status = 'processing', attempts = attempts + 1,
+           locked_until = now() + interval '60 seconds'
+       where match_id = $1 and seq = $2`,
+      [job.match_id, job.seq],
+    );
+    await client.query('COMMIT');
+
+    const generated = await answerWithAi(commentaryPrompt(job.payload), 70);
+    const commentary = generated.trim().split(/\s+/).slice(0, 25).join(' ');
+    if (!commentary) throw new Error('AI provider returned empty commentary');
+
+    await client.query('BEGIN');
+    await client.query(
+      'update balls set commentary = $1 where match_id = $2 and seq = $3',
+      [commentary, job.match_id, job.seq],
+    );
+    await client.query(
+      `update commentary_jobs
+       set status = 'completed', locked_until = null, last_error = null, completed_at = now()
+       where match_id = $1 and seq = $2`,
+      [job.match_id, job.seq],
+    );
+    await client.query('COMMIT');
+    emitCommentary({ type: 'commentary', matchId: job.match_id, seq: job.seq, commentary });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes('HTTP 429')) {
-      // Back off for one minute after provider rate limiting.
-      commentaryCooldownUntil = Date.now() + 60000;
-      console.warn('Groq commentary rate limit reached; using factual local commentary for the next minute.');
+    await client.query('ROLLBACK').catch(() => undefined);
+    if (job) {
+      const message = error instanceof Error ? error.message : String(error);
+      const retryDelaySeconds = Math.min(60, Math.max(5, job.attempts * 10));
+      await pool.query(
+        `update commentary_jobs
+         set status = 'pending', locked_until = null,
+             available_at = now() + ($3 * interval '1 second'), last_error = $4
+         where match_id = $1 and seq = $2`,
+        [job.match_id, job.seq, retryDelaySeconds, message.slice(0, 500)],
+      ).catch((saveError) => console.error('Could not reschedule AI commentary job', saveError));
+      console.warn('AI commentary generation failed; job queued for retry.', message);
     } else {
-      console.warn('AI commentary unavailable; using factual local commentary.', message);
-      commentaryCooldownUntil = Date.now() + 15000;
+      console.error('Could not claim AI commentary job', error);
     }
-    try {
-      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
-    } catch (saveError) {
-      console.error('Fallback commentary could not be saved', saveError);
-    }
+  } finally {
+    client.release();
   }
 }
 
+
 export async function registerAiRoutes(app: FastifyInstance) {
-  const onBall = (ball: BallDTO) => { void createCommentary(ball); };
+  let workerBusy = false;
+  const worker = setInterval(() => {
+    if (workerBusy) return;
+    workerBusy = true;
+    void processCommentaryJob().finally(() => { workerBusy = false; });
+  }, 500);
+  worker.unref();
+
+  const onBall = (ball: BallDTO) => {
+    void (async () => {
+      try {
+        await enqueueCommentary(ball);
+        // Show an immediate factual line; the queued AI line replaces it later.
+        await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
+      } catch (error) {
+        app.log.error({ err: error, matchId: ball.matchId, seq: ball.seq }, 'could not enqueue ball commentary');
+      }
+    })();
+  };
   bus.on('ball', onBall);
-  app.addHook('onClose', async () => { bus.off('ball', onBall); });
+  app.addHook('onClose', async () => {
+    clearInterval(worker);
+    bus.off('ball', onBall);
+  });
 
   app.post<{ Params: { id: string } }>(
     '/api/matches/:id/ask',
