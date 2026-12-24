@@ -1455,3 +1455,99 @@ body {
   .broadcast-app .kb-live-match::before,
   .broadcast-app .kb-score-number { animation: none !important; }
 }
+
+
+/* ===== REFINED PLAYER + COMMENTARY + PREDICTION SURFACES ===== */
+/* Keep delivery rows dark and readable: the emerald gradient belongs only to primary CTAs. */
+.broadcast-app .kb-commentary-panel .kb-delivery-item {
+  background: linear-gradient(115deg, rgba(9,31,22,.96), rgba(7,25,20,.94)) !important;
+  border: 1px solid rgba(110,231,183,.16) !important;
+  box-shadow: inset 0 1px 0 rgba(236,253,245,.035), 0 8px 24px rgba(0,0,0,.12);
+}
+.broadcast-app .kb-commentary-panel .kb-delivery-item:hover {
+  background: linear-gradient(115deg, rgba(14,55,36,.98), rgba(8,39,28,.98)) !important;
+  border-color: rgba(110,231,183,.38) !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.2), 0 0 22px rgba(16,185,129,.07);
+}
+.broadcast-app .kb-commentary-panel .kb-delivery-item p {
+  color: #d8eee2;
+}
+.broadcast-app .kb-commentary-panel .kb-delivery-item p:last-child {
+  color: #91ad9e;
+}
+.broadcast-app .kb-commentary-panel .kb-delivery-item [class*="bg-sky-300"] {
+  background: rgba(52,211,153,.12) !important;
+  color: #a7f3d0 !important;
+}
+.broadcast-app .kb-commentary-panel .kb-delivery-item [class*="text-sky-"] {
+  color: #a7f3d0 !important;
+}
+.broadcast-app .kb-commentary-panel > div > div > button {
+  background: rgba(16,85,54,.35) !important;
+  border-color: rgba(110,231,183,.28) !important;
+  color: #b7f7d6 !important;
+}
+.broadcast-app .kb-commentary-panel > div > div > button:hover {
+  background: rgba(21,112,69,.48) !important;
+}
+
+/* Player cards: subtle glass, not bright green slabs. */
+.broadcast-app .kb-player-panel .group {
+  background: linear-gradient(120deg, rgba(8,34,23,.96), rgba(6,26,19,.96)) !important;
+  border-color: rgba(110,231,183,.17) !important;
+  box-shadow: inset 0 1px 0 rgba(236,253,245,.035);
+}
+.broadcast-app .kb-player-panel .group:hover {
+  background: linear-gradient(120deg, rgba(13,53,34,.98), rgba(8,38,27,.98)) !important;
+  border-color: rgba(110,231,183,.38) !important;
+}
+.broadcast-app .kb-player-panel .group [class*="bg-sky-300"] {
+  background: rgba(52,211,153,.12) !important;
+  color: #a7f3d0 !important;
+}
+.broadcast-app .kb-player-panel .group [class*="text-sky-"] {
+  color: #a7f3d0 !important;
+}
+
+/* Prediction area: replace the remaining navy/blue panel with layered forest glass. */
+.broadcast-app .kb-predictions {
+  background:
+    radial-gradient(ellipse at 85% 0%, rgba(52,211,153,.13), transparent 38%),
+    linear-gradient(145deg, rgba(8,39,25,.98), rgba(5,25,17,.98) 72%, rgba(7,32,22,.98)) !important;
+  border-color: rgba(110,231,183,.22) !important;
+}
+.broadcast-app .kb-predictions > div:nth-child(2) {
+  background: linear-gradient(110deg, rgba(15,57,38,.78), rgba(8,37,27,.78)) !important;
+  border: 1px solid rgba(110,231,183,.14);
+  border-radius: 1rem;
+}
+.broadcast-app .kb-predictions > div:nth-child(3) button {
+  background: linear-gradient(145deg, rgba(13,48,33,.92), rgba(7,29,21,.94)) !important;
+  border-color: rgba(110,231,183,.2) !important;
+  color: #e4f7eb !important;
+}
+.broadcast-app .kb-predictions > div:nth-child(3) button:hover:not(:disabled) {
+  background: linear-gradient(145deg, rgba(20,77,49,.96), rgba(9,42,29,.98)) !important;
+  border-color: rgba(110,231,183,.48) !important;
+}
+.broadcast-app .kb-predictions > div:nth-child(3) button[class*="border-green-400"] {
+  background: linear-gradient(120deg, rgba(21,112,69,.58), rgba(10,65,43,.68)) !important;
+  border-color: #6ee7b7 !important;
+  color: #d1fae5 !important;
+  box-shadow: inset 0 0 0 1px rgba(110,231,183,.12), 0 0 24px rgba(16,185,129,.12);
+}
+.broadcast-app .kb-predictions button[type="submit"],
+.broadcast-app .kb-predictions button:not([class*="border-green-400"]):last-child {
+  color: #eafff2;
+}
+.broadcast-app .kb-predictions span.rounded-full {
+  background: rgba(16,95,58,.42) !important;
+  border: 1px solid rgba(110,231,183,.16);
+  color: #a7f3d0 !important;
+}
+
+/* Remove blue accent remnants in these two areas without washing out their content. */
+.broadcast-app .kb-player-panel [class*="border-sky-"],
+.broadcast-app .kb-commentary-panel [class*="border-sky-"] {
+  border-color: rgba(110,231,183,.18) !important;
+}
