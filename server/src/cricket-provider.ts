@@ -52,6 +52,28 @@ const providerResponseSchema = z.object({
 
 type ProviderMatch = z.infer<typeof providerMatchSchema>;
 
+function isValidProviderMatch(match: ProviderMatch): boolean {
+  const teams = (match.teams ?? []).map((team) => team.trim()).filter(Boolean);
+  if (!z.string().uuid().safeParse(match.id).success) return false;
+  if (!match.name.trim() || teams.length !== 2) return false;
+  if (new Set(teams.map((team) => team.toLocaleLowerCase())).size !== 2) return false;
+  if ((match.score ?? []).length > 2) return false;
+  if (match.date && !Number.isFinite(Date.parse(match.date))) return false;
+  if (match.dateTimeGMT && !Number.isFinite(Date.parse(match.dateTimeGMT))) return false;
+
+  return (match.score ?? []).every((innings) => {
+    for (const value of [innings.r, innings.w, innings.o]) {
+      if (value !== undefined && (!Number.isFinite(value) || value < 0)) return false;
+    }
+    if (innings.w !== undefined && innings.w > 10) return false;
+    if (innings.o !== undefined) {
+      const ballsInOver = Math.round((innings.o - Math.floor(innings.o)) * 10);
+      if (ballsInOver < 0 || ballsInOver > 5) return false;
+    }
+    return true;
+  });
+}
+
 export type ProviderMatchDTO = {
   id: string;
   name: string;
@@ -103,11 +125,11 @@ function toMatchDTO(match: ProviderMatch): ProviderMatchDTO {
     id: match.id,
     name: match.name,
     matchType: match.matchType ?? null,
-    status: match.status ?? 'Status unavailable',
+    status: match.matchEnded ? (match.status ?? 'Match completed') : match.matchStarted ? (match.status ?? 'Match in progress') : (match.status ?? 'Match scheduled'),
     venue: match.venue ?? null,
     date: match.date ?? null,
     dateTimeGMT: match.dateTimeGMT ?? null,
-    teams: match.teams ?? [],
+    teams: (match.teams ?? []).map((team) => team.trim()),
     teamInfo: match.teamInfo ?? [],
     score: match.score ?? [],
     seriesId: match.series_id ?? null,
@@ -138,7 +160,7 @@ async function loadCurrentMatches(apiKey: string, force = false): Promise<MatchC
 
     const now = Date.now();
     const result: MatchCache = {
-      matches: parsed.data.data ?? [],
+      matches: (parsed.data.data ?? []).filter(isValidProviderMatch),
       info: parsed.data.info,
       cachedAt: new Date(now).toISOString(),
       expiresAt: now + MATCH_CACHE_TTL_MS,
