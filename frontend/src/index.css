@@ -1929,3 +1929,96 @@ body {
     border-radius: 1.15rem !important;
   }
 }
+
+
+/* ===== PRO SCORING CONSOLE · MATCH THE FAN DASHBOARD ===== */
+/* Reuse the same forest-glass surfaces, mint accents and type hierarchy. */
+.broadcast-app .kb-console {
+  max-width: 1680px;
+  margin-inline: auto;
+}
+.broadcast-app .kb-console .kb-dashboard-heading {
+  padding: 1.15rem 0 1.35rem;
+  border-bottom: 1px solid rgba(110,231,183,.12);
+}
+.broadcast-app .kb-console .kb-dashboard-heading h1 {
+  color: #ecfdf5;
+  letter-spacing: -.045em;
+  text-shadow: 0 5px 32px rgba(74,222,128,.1);
+}
+.broadcast-app .kb-console .kb-dashboard-heading > p:last-child {
+  color: #a8c4b3;
+}
+.broadcast-app .kb-console .kb-console-panel,
+.broadcast-app .kb-console .admin-panel {
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(52,211,153,.085), transparent 44%),
+    linear-gradient(145deg, #103323 0%, #0b291d 58%, #092319 100%) !important;
+  border: 1px solid rgba(134,239,172,.2) !important;
+  border-radius: 1.25rem;
+  box-shadow: inset 0 1px 0 rgba(236,253,245,.045), 0 16px 42px rgba(0,0,0,.18);
+  -webkit-backdrop-filter: blur(16px) saturate(125%);
+  backdrop-filter: blur(16px) saturate(125%);
+}
+.broadcast-app .kb-console .admin-panel > div.rounded-xl,
+.broadcast-app .kb-console .admin-panel .rounded-xl.bg-black\/20,
+.broadcast-app .kb-console .admin-panel .rounded-xl.bg-black\/30 {
+  background: linear-gradient(135deg, rgba(29,75,52,.62), rgba(13,48,33,.78)) !important;
+  border-color: rgba(167,243,208,.15) !important;
+}
+.broadcast-app .kb-console .admin-tile {
+  background: linear-gradient(145deg, rgba(16,54,37,.94), rgba(8,34,24,.96)) !important;
+  border-color: rgba(110,231,183,.17) !important;
+  border-radius: 1.2rem;
+  box-shadow: inset 0 1px 0 rgba(236,253,245,.035), 0 12px 32px rgba(0,0,0,.14);
+}
+.broadcast-app .kb-console .admin-tile:hover {
+  transform: translateY(-3px);
+  border-color: rgba(110,231,183,.34) !important;
+  background: linear-gradient(145deg, rgba(22,69,47,.96), rgba(9,41,28,.98)) !important;
+}
+.broadcast-app .kb-console input:not([type="checkbox"]),
+.broadcast-app .kb-console textarea,
+.broadcast-app .kb-console select {
+  color: #ecfdf5 !important;
+  background: rgba(3,24,16,.72) !important;
+  border-color: rgba(134,239,172,.2) !important;
+  border-radius: .8rem;
+}
+.broadcast-app .kb-console input::placeholder,
+.broadcast-app .kb-console textarea::placeholder {
+  color: #91ad9d !important;
+}
+.broadcast-app .kb-console input:focus,
+.broadcast-app .kb-console textarea:focus,
+.broadcast-app .kb-console select:focus {
+  border-color: rgba(110,231,183,.62) !important;
+  box-shadow: 0 0 0 3px rgba(52,211,153,.1) !important;
+}
+.broadcast-app .kb-console button.bg-emerald-500,
+.broadcast-app .kb-console button[type="submit"] {
+  color: #062417 !important;
+  background: linear-gradient(120deg, #a7f3d0, #6ee7b7 58%, #34d399) !important;
+  box-shadow: 0 8px 24px rgba(16,185,129,.12);
+}
+.broadcast-app .kb-console button.bg-emerald-500:hover:not(:disabled),
+.broadcast-app .kb-console button[type="submit"]:hover:not(:disabled) {
+  filter: brightness(1.06);
+  box-shadow: 0 12px 28px rgba(16,185,129,.18);
+}
+.broadcast-app .kb-console button[aria-pressed="true"] {
+  background: linear-gradient(120deg, #a7f3d0, #6ee7b7) !important;
+  border-color: #a7f3d0 !important;
+  color: #062417 !important;
+}
+.broadcast-app .kb-console button:focus-visible {
+  outline: 2px solid #86efac;
+  outline-offset: 3px;
+}
+.broadcast-app .kb-console header {
+  background: rgba(5,27,18,.92) !important;
+}
+@media (max-width: 640px) {
+  .broadcast-app .kb-console { padding-inline: 1rem; }
+  .broadcast-app .kb-console .kb-console-panel { padding: 1rem; }
+}
