@@ -879,33 +879,63 @@ function Dashboard({
         </section>
         {selectedProviderMatch && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setSelectedProviderMatch(null); }}>
-            <section role="dialog" aria-modal="true" aria-labelledby="provider-match-title" className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-emerald-300/20 bg-[#082116] p-5 shadow-2xl sm:p-7">
+            <section role="dialog" aria-modal="true" aria-labelledby="provider-match-title" className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-3xl border border-emerald-200/20 bg-[#071b13] p-5 shadow-[0_30px_100px_rgba(0,0,0,.55)] sm:p-7">
               <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Krikbuzz · Match centre</p>
+                  <h2 id="provider-match-title" className="mt-2 text-xl font-black leading-tight text-white sm:text-2xl">{selectedProviderMatch.name}</h2>
+                  <p className="mt-2 text-xs text-slate-400">{[selectedProviderMatch.matchType?.toUpperCase(), selectedProviderMatch.venue, selectedProviderMatch.date].filter(Boolean).join(' · ')}</p>
+                </div>
+                <button type="button" onClick={() => setSelectedProviderMatch(null)} aria-label="Close match details" className="shrink-0 rounded-xl border border-emerald-100/15 bg-emerald-950/40 px-3 py-2 text-sm text-emerald-100 transition hover:bg-emerald-900/70">✕</button>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/15 bg-gradient-to-r from-emerald-950/80 via-[#102c22] to-[#173a2b] p-4 sm:p-5">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Match scorecard</p>
-                  <h2 id="provider-match-title" className="mt-2 text-xl font-black text-white">{selectedProviderMatch.name}</h2>
-                  <p className="mt-2 text-xs text-gray-400">{[selectedProviderMatch.matchType?.toUpperCase(),selectedProviderMatch.venue,selectedProviderMatch.date].filter(Boolean).join(' · ')}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-200/70">Match status</p>
+                  <p className="mt-1 text-base font-bold text-white">{selectedProviderMatch.status || (selectedProviderMatch.matchEnded ? 'Match completed' : selectedProviderMatch.matchStarted ? 'Match in progress' : 'Match scheduled')}</p>
                 </div>
-                <button type="button" onClick={() => setSelectedProviderMatch(null)} aria-label="Close match details" className="rounded-lg border border-white/10 px-3 py-2 text-sm text-gray-300 hover:bg-white/10">✕</button>
+                <span className={`rounded-full border px-3 py-1.5 text-[10px] font-black uppercase tracking-wider ${selectedProviderMatch.matchEnded ? 'border-slate-300/20 bg-slate-200/10 text-slate-200' : selectedProviderMatch.matchStarted ? 'border-rose-300/20 bg-rose-300/10 text-rose-200' : 'border-sky-300/20 bg-sky-300/10 text-sky-200'}`}>{selectedProviderMatch.matchEnded ? 'Completed' : selectedProviderMatch.matchStarted ? 'Live' : 'Upcoming'}</span>
               </div>
-              <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.035] p-4">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Match status</p>
-                <p className="mt-1 text-sm font-semibold text-white">{selectedProviderMatch.status}</p>
+              <div className="mt-6 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-300">Innings breakdown</p>
+                  <h3 className="mt-1 text-lg font-black text-white">Scorecard</h3>
+                </div>
+                <span className="text-[10px] font-semibold text-slate-400">{selectedProviderMatch.score.length} innings recorded</span>
               </div>
-              <h3 className="mt-5 text-sm font-black uppercase tracking-wider text-gray-300">Innings scorecard</h3>
               {selectedProviderMatch.score.length ? (
-                <div className="mt-3 space-y-2">
-                  {selectedProviderMatch.score.map((innings,index) => (
-                    <div key={`${selectedProviderMatch.id}-detail-${index}`} className="rounded-xl border border-white/10 bg-[#132333] p-4">
-                      <p className="text-xs font-semibold text-gray-300">{innings.inning ?? selectedProviderMatch.teams[index] ?? `Innings ${index+1}`}</p>
-                      <p className="mt-2 text-2xl font-black tabular-nums text-white">{innings.r ?? 0}/{innings.w ?? 0}<span className="ml-2 text-sm font-medium text-gray-400">({innings.o ?? 0} overs)</span></p>
-                    </div>
-                  ))}
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {selectedProviderMatch.score.map((innings,index) => {
+                    const overs = Number(innings.o ?? 0);
+                    const completedOvers = Math.floor(overs);
+                    const ballsInOver = Math.round((overs - completedOvers) * 10);
+                    const legalBalls = completedOvers * 6 + ballsInOver;
+                    const runRate = legalBalls > 0 ? ((innings.r ?? 0) * 6 / legalBalls).toFixed(2) : '—';
+                    const inningsLabel = innings.inning ?? selectedProviderMatch.teams[index] ?? `Innings ${index+1}`;
+                    const team = selectedProviderMatch.teamInfo.find(info => inningsLabel.toLowerCase().includes(info.name.toLowerCase())) ?? selectedProviderMatch.teamInfo[index];
+                    return (
+                      <article key={`${selectedProviderMatch.id}-detail-${index}`} className="overflow-hidden rounded-2xl border border-emerald-100/15 bg-gradient-to-br from-[#102b20] to-[#0a1c16]">
+                        <div className="flex items-center gap-3 border-b border-emerald-100/10 px-4 py-3">
+                          {team?.img ? <img src={team.img} alt="" className="h-8 w-8 rounded-full bg-white/10 object-contain" /> : <span className="text-2xl">{teamFlag(team?.name ?? inningsLabel)}</span>}
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-white">{team?.name ?? inningsLabel}</p>
+                            <p className="text-[10px] uppercase tracking-wider text-emerald-200/60">Innings {index+1}</p>
+                          </div>
+                        </div>
+                        <div className="p-4">
+                          <p className="text-3xl font-black tabular-nums tracking-tight text-white">{innings.r ?? 0}<span className="text-emerald-300">/{innings.w ?? 0}</span></p>
+                          <div className="mt-3 grid grid-cols-2 gap-2">
+                            <div className="rounded-lg bg-black/20 p-2.5"><p className="text-[10px] text-slate-400">Overs</p><p className="mt-1 text-sm font-bold text-slate-100">{innings.o ?? 0}</p></div>
+                            <div className="rounded-lg bg-black/20 p-2.5"><p className="text-[10px] text-slate-400">Run rate</p><p className="mt-1 text-sm font-bold text-emerald-200">{runRate}</p></div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
-              ) : <p className="mt-3 text-sm text-gray-400">Innings scores are not available yet.</p>}
-              <div className="mt-5 rounded-xl border border-amber-300/15 bg-amber-300/5 p-4">
-                <p className="text-xs font-bold text-amber-200">Data availability</p>
-                <p className="mt-1 text-xs leading-relaxed text-gray-300">{selectedProviderMatch.ballByBallEnabled ? 'The provider flags ball-by-ball data as available for this match. A dedicated delivery endpoint still needs to be verified before displaying a live delivery feed.' : 'This match currently provides score-summary data only. Ball-by-ball deliveries are not enabled, so live delivery commentary and ball-level stats are unavailable here.'}</p>
+              ) : <p className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-slate-400">Innings scores have not been published for this match yet.</p>}
+              <div className="mt-5 rounded-2xl border border-emerald-200/15 bg-emerald-950/30 p-4">
+                <div className="flex items-center gap-2"><Activity size={15} className="text-emerald-300" /><p className="text-xs font-bold text-emerald-100">Coverage & data availability</p></div>
+                <p className="mt-2 text-xs leading-relaxed text-slate-300">{selectedProviderMatch.ballByBallEnabled ? 'The provider marks ball-by-ball coverage as available for this match. This view currently displays the verified innings summary; delivery-level details will appear only when the provider endpoint returns them.' : 'Score summary is available for this match, but the provider has not enabled ball-by-ball coverage. Delivery commentary and batter/bowler figures are therefore not shown.'}</p>
               </div>
               <div className="mt-5 flex flex-wrap justify-end gap-2">
                 <button type="button" onClick={() => setSelectedProviderMatch(null)} className="rounded-lg border border-white/15 px-4 py-2.5 text-xs font-bold text-gray-300 hover:bg-white/5">Close details</button>
