@@ -1722,3 +1722,83 @@ body {
 .broadcast-app .kb-match-details h3 { color: #ecfdf5; }
 .broadcast-app .kb-match-details p { color: #c3d8cb; }
 .broadcast-app .kb-match-details [class*="text-gray-500"] { color: #91aa9b !important; }
+
+
+/* ===== SCORE DETAIL PANELS · BALANCED FOREST / MINT PALETTE =====
+   Explicitly target the two lower live-score panels so utility classes cannot
+   leave them blue. Keep the surfaces dark, with gentle green light and clear text. */
+.broadcast-app .kb-current-over,
+.broadcast-app .kb-ball-feed {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(74, 222, 128, .10), transparent 48%),
+    radial-gradient(ellipse at 100% 100%, rgba(16, 185, 129, .07), transparent 42%),
+    linear-gradient(145deg, #102d22 0%, #0b241b 52%, #0a2018 100%) !important;
+  border: 1px solid rgba(134, 239, 172, .22) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(236, 253, 245, .055),
+    0 18px 46px rgba(0, 0, 0, .18) !important;
+}
+.broadcast-app .kb-current-over::before,
+.broadcast-app .kb-ball-feed::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: 0;
+  background: linear-gradient(115deg, rgba(167, 243, 208, .035), transparent 38%, rgba(34, 197, 94, .025));
+}
+.broadcast-app .kb-current-over h3,
+.broadcast-app .kb-ball-feed h3 {
+  color: #e8fff1 !important;
+}
+.broadcast-app .kb-current-over > div > span,
+.broadcast-app .kb-ball-feed > div > span {
+  color: #a9c8b6 !important;
+}
+.broadcast-app .kb-current-over .rounded-xl.bg-white\\/5 {
+  background: linear-gradient(135deg, rgba(30, 75, 53, .62), rgba(13, 48, 33, .72)) !important;
+  border: 1px solid rgba(134, 239, 172, .16);
+}
+.broadcast-app .kb-current-over .text-green-400 {
+  color: #86efac !important;
+  text-shadow: 0 0 22px rgba(74, 222, 128, .16);
+}
+.broadcast-app .kb-current-over .bg-white\\/10,
+.broadcast-app .kb-ball-feed .bg-white\\/10 {
+  background: rgba(148, 184, 160, .15) !important;
+  color: #e8fff1 !important;
+}
+.broadcast-app .kb-current-over .bg-green-500 {
+  background: linear-gradient(145deg, #4ade80, #22c55e) !important;
+  color: #062817 !important;
+  box-shadow: 0 5px 18px rgba(34, 197, 94, .18);
+}
+.broadcast-app .kb-ball-feed .kb-ball-feed-item {
+  background: linear-gradient(115deg, rgba(25, 67, 47, .78), rgba(12, 43, 31, .9)) !important;
+  border-color: rgba(134, 239, 172, .17) !important;
+}
+.broadcast-app .kb-ball-feed .kb-ball-feed-item:hover {
+  background: linear-gradient(115deg, rgba(34, 85, 58, .82), rgba(14, 52, 36, .94)) !important;
+  border-color: rgba(134, 239, 172, .34) !important;
+}
+.broadcast-app .kb-ball-feed .kb-ball-feed-item p {
+  color: #d5e9dc !important;
+}
+.broadcast-app .kb-ball-feed .kb-ball-feed-item p.text-xs,
+.broadcast-app .kb-ball-feed .kb-ball-feed-item .text-xs {
+  color: #9db9a8 !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .broadcast-app .kb-current-over,
+  .broadcast-app .kb-ball-feed {
+    transition: border-color .28s ease, box-shadow .28s ease, background .28s ease;
+  }
+  .broadcast-app .kb-current-over:hover,
+  .broadcast-app .kb-ball-feed:hover {
+    border-color: rgba(134, 239, 172, .32) !important;
+    box-shadow: inset 0 1px 0 rgba(236, 253, 245, .07), 0 22px 52px rgba(0, 0, 0, .22) !important;
+  }
+}
