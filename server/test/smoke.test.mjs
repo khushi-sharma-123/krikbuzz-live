@@ -124,6 +124,12 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     }
   });
 
+  await t.test('provider scorecard rejects malformed match IDs without calling the provider', async () => {
+    const response = await fetch(`${baseUrl}/api/cricket/matches/not-a-uuid/scorecard`);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'invalid_match_id' });
+  });
+
   await t.test('match list, detail and ball replay endpoints work', async () => {
     const list = await request('/api/matches');
     assert.equal(list.status, 200);
