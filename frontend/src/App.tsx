@@ -1334,7 +1334,7 @@ function Dashboard({
             </section>
 
             <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-              <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+              <section className="kb-match-details kb-current-over rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-bold">Current Over</h3>
                   <span className="text-sm text-gray-400">
@@ -1375,7 +1375,7 @@ function Dashboard({
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+              <section className="kb-match-details kb-ball-feed rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-bold">Ball-by-Ball Feed</h3>
                   <span className="text-xs text-gray-400">
@@ -1388,7 +1388,7 @@ function Dashboard({
                     balls.map((ball) => (
                       <article
                         key={ball.seq}
-                        className="rounded-xl border border-white/5 bg-white/[0.03] p-4"
+                        className="kb-ball-feed-item rounded-xl border border-white/5 bg-white/[0.03] p-4"
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
@@ -1433,27 +1433,27 @@ function Dashboard({
             </div>
 
             {/* AI innings summary: generated only from persisted delivery data */}
-            <section id="ai-studio" className="kb-feature-section kb-ai-studio scroll-mt-24 rounded-2xl border border-amber-200/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="ai-studio" className="kb-feature-section kb-ai-studio scroll-mt-24 rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-300">AI match intelligence</p>
+                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">AI match intelligence</p>
                   <h3 className="mt-1 text-xl font-black">Innings summary</h3>
                   <p className="mt-1 text-sm text-gray-400">A grounded recap and three key highlights from recorded deliveries.</p>
                 </div>
-                <button type="button" onClick={loadInningsSummary} disabled={summaryLoading || !match} className="rounded-xl bg-amber-300 px-5 py-3 text-sm font-black text-[#171006] transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" onClick={loadInningsSummary} disabled={summaryLoading || !match} className="kb-ai-action rounded-xl px-5 py-3 text-sm font-black transition disabled:cursor-not-allowed disabled:opacity-50">
                   {summaryLoading ? 'Generating...' : inningsSummary ? 'Refresh summary' : 'Generate summary'}
                 </button>
               </div>
               {inningsSummary && (
                 <div aria-live="polite" className="mt-5 space-y-4">
-                  <div className="rounded-xl border border-amber-300/15 bg-amber-300/[0.06] p-4">
-                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">{inningsSummary.battingTeam ?? 'Current innings'} {inningsSummary.score ? `· ${inningsSummary.score.runs}/${inningsSummary.score.wickets} (${inningsSummary.score.overs})` : ''}</p>
+                  <div className="kb-ai-summary-card rounded-xl border p-4">
+                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-200">{inningsSummary.battingTeam ?? 'Current innings'} {inningsSummary.score ? `· ${inningsSummary.score.runs}/${inningsSummary.score.wickets} (${inningsSummary.score.overs})` : ''}</p>
                     <p className="mt-2 text-sm leading-relaxed text-gray-100">{inningsSummary.summary}</p>
                   </div>
                   <div className="grid gap-3 md:grid-cols-3">
                     {inningsSummary.highlights.map((highlight, index) => (
-                      <article key={index} className="rounded-xl border border-white/10 bg-black/20 p-4">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-amber-300">Highlight {index + 1}</p>
+                      <article key={index} className="kb-ai-highlight rounded-xl border p-4">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-300">Highlight {index + 1}</p>
                         <p className="mt-2 text-sm leading-relaxed text-gray-200">{highlight}</p>
                       </article>
                     ))}
@@ -1464,16 +1464,16 @@ function Dashboard({
             </section>
 
             {/* Ask Match: answers grounded in stored match data */}
-            <section className="rounded-2xl border border-sky-200/10 bg-[#101a27] p-5 sm:p-6">
-              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-sky-300">AI match intelligence</p>
+            <section className="kb-ask-match rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
+              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">AI match intelligence</p>
               <h3 className="mt-1 text-xl font-black">Ask Match</h3>
               <p className="mt-1 text-sm text-gray-400">Ask about the current score and recent deliveries. Answers use recorded match data only.</p>
               <form onSubmit={submitAsk} className="mt-4 flex flex-col gap-3 sm:flex-row">
                 <label className="sr-only" htmlFor="ask-match-question">Ask a question about the match</label>
-                <input id="ask-match-question" value={askQuestion} onChange={(event) => setAskQuestion(event.target.value)} maxLength={500} placeholder="e.g. Who bowled the latest over?" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-sm text-white outline-none placeholder:text-gray-500 focus:border-sky-400" />
-                <button type="submit" disabled={askLoading || askQuestion.trim().length < 3} className="rounded-xl bg-sky-400 px-6 py-3 text-sm font-black text-[#06111c] transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50">{askLoading ? 'Thinking...' : 'Ask AI'}</button>
+                <input id="ask-match-question" value={askQuestion} onChange={(event) => setAskQuestion(event.target.value)} maxLength={500} placeholder="e.g. Who bowled the latest over?" className="kb-ask-input min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm outline-none" />
+                <button type="submit" disabled={askLoading || askQuestion.trim().length < 3} className="kb-ai-action rounded-xl px-6 py-3 text-sm font-black transition disabled:cursor-not-allowed disabled:opacity-50">{askLoading ? 'Thinking...' : 'Ask AI'}</button>
               </form>
-              {askAnswer && <div aria-live="polite" className="mt-4 rounded-xl border border-sky-300/15 bg-sky-300/[0.06] p-4"><p className="text-xs font-bold uppercase tracking-wider text-sky-300">Match answer</p><p className="mt-2 text-sm leading-relaxed text-gray-100">{askAnswer}</p></div>}
+              {askAnswer && <div aria-live="polite" className="kb-ai-answer mt-4 rounded-xl border p-4"><p className="text-xs font-bold uppercase tracking-wider text-emerald-200">Match answer</p><p className="mt-2 text-sm leading-relaxed text-gray-100">{askAnswer}</p></div>}
               {askError && <p role="alert" className="mt-3 text-sm text-red-300">{askError}</p>}
             </section>
 
