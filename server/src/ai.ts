@@ -1,0 +1,384 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { pool } from './db.js';
+import { authenticate, userRateLimitKey } from './auth.js';
+import { bus, emitCommentary, type CommentaryDTO } from './events.js';
+import type { BallDTO } from './scoreboard.js';
+
+const askSchema = z.object({ question: z.string().trim().min(3).max(500) });
+
+async function groq(prompt: string, maxTokens = 120): Promise<string> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error('GROQ_API_KEY is not configured');
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: process.env.GROQ_AI_MODEL ?? process.env.GROQ_MODERATION_MODEL ?? 'openai/gpt-oss-120b',
+      temperature: 0.2,
+      max_tokens: maxTokens,
+      messages: [{ role: 'system', content: 'You are the concise AI assistant for a live cricket match centre. Use only the factual data supplied in the user message. Never invent players, scores, events, records, or statistics. If the data does not contain the answer, clearly say: "I cannot verify that from the available match data."' }, { role: 'user', content: prompt }],
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`Groq returned HTTP ${response.status}`);
+  const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
+  const answer = data.choices?.[0]?.message?.content?.trim();
+  if (!answer) throw new Error('Groq returned an empty answer');
+  return answer.slice(0, 1200);
+}
+
+// Leave quota for moderation and Ask Match while generating AI commentary regularly.
+// Override per deployment when the provider has a different request budget.
+const COMMENTARY_AI_INTERVAL_MS = Math.max(1000, Number(process.env.AI_COMMENTARY_INTERVAL_MS ?? 10000) || 10000);
+let lastCommentaryAiCallAt = 0;
+let commentaryCooldownUntil = 0;
+
+function fallbackCommentary(ball: BallDTO): string {
+  const player = ball.batter || 'The batter';
+  const bowler = ball.bowler || 'The bowler';
+  if (ball.wicket) return `Wicket! ${bowler} gets ${player}; the delivery is recorded as a wicket.`;
+  if (ball.extraType === 'wide') return `Wide ball from ${bowler}; ${ball.extras} extra run(s) added.`;
+  if (ball.extraType === 'noball') return `No-ball from ${bowler}; ${ball.runs} run(s) added on the delivery.`;
+  if (ball.extraType === 'bye' || ball.extraType === 'legbye') return `${ball.extras} ${ball.extraType === 'bye' ? 'bye' : 'leg-bye'} run(s) added; ${player} faced ${bowler}.`;
+  if (ball.runsBat === 6) return `Six! ${player} sends ${bowler}'s delivery for six.`;
+  if (ball.runsBat === 4) return `Four! ${player} finds the boundary off ${bowler}.`;
+  if (ball.runsBat === 0) return `Dot ball: ${bowler} keeps ${player} scoreless.`;
+  return `${player} takes ${ball.runsBat} run(s) off ${bowler}.`;
+}
+
+async function saveAndBroadcastCommentary(ball: BallDTO, commentary: string): Promise<void> {
+  const result = await pool.query(
+    'update balls set commentary = $1 where match_id = $2 and seq = $3 returning seq',
+    [commentary, ball.matchId, ball.seq],
+  );
+  if (result.rowCount) emitCommentary({ type: 'commentary', matchId: ball.matchId, seq: ball.seq, commentary });
+}
+
+async function createCommentary(ball: BallDTO): Promise<void> {
+  const now = Date.now();
+  // Keep AI commentary to a configurable interval so the shared provider quota
+  // remains available for moderation and Ask Match; use factual local commentary between calls.
+  if (now < commentaryCooldownUntil || now - lastCommentaryAiCallAt < COMMENTARY_AI_INTERVAL_MS) {
+    try {
+      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
+    } catch (error) {
+      console.error('Fallback commentary could not be saved', error);
+    }
+    return;
+  }
+
+  lastCommentaryAiCallAt = now;
+  try {
+    const prompt = `Write one lively, factual cricket commentary line (maximum 25 words) for this delivery. Use only these facts; do not invent field placements or match situation. Return only the line. Data: ${JSON.stringify({
+      innings: ball.innings, over: ball.over + 1, ball: ball.ballInOver,
+      batter: ball.batter, bowler: ball.bowler, runs: ball.runs,
+      runsBat: ball.runsBat, extras: ball.extras, extraType: ball.extraType,
+      wicket: ball.wicket, legal: ball.isLegal, result: ball.label,
+    })}`;
+    const commentary = await groq(prompt, 70);
+    await saveAndBroadcastCommentary(ball, commentary);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('HTTP 429')) {
+      // Back off for one minute after provider rate limiting.
+      commentaryCooldownUntil = Date.now() + 60000;
+      console.warn('Groq commentary rate limit reached; using factual local commentary for the next minute.');
+    } else {
+      console.warn('AI commentary unavailable; using factual local commentary.', message);
+      commentaryCooldownUntil = Date.now() + 15000;
+    }
+    try {
+      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
+    } catch (saveError) {
+      console.error('Fallback commentary could not be saved', saveError);
+    }
+  }
+}
+
+export async function registerAiRoutes(app: FastifyInstance) {
+  const onBall = (ball: BallDTO) => { void createCommentary(ball); };
+  bus.on('ball', onBall);
+  app.addHook('onClose', async () => { bus.off('ball', onBall); });
+
+  app.post<{ Params: { id: string } }>(
+    '/api/matches/:id/ask',
+    { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: userRateLimitKey } } },
+    async (req, reply) => {
+      const parsed = askSchema.safeParse(req.body);
+      if (!parsed.success) return reply.code(400).send({ error: 'invalid_input', details: parsed.error.issues });
+      const matchResult = await pool.query<{ id: string; name: string; team_a: string; team_b: string; status: string }>(
+        'select id, name, team_a, team_b, status from matches where id = $1', [req.params.id],
+      );
+      if (!matchResult.rows.length) return reply.code(404).send({ error: 'match_not_found' });
+
+      const latest = await pool.query<{ game: number; innings: number }>(
+        'select game, innings from balls where match_id = $1 order by seq desc limit 1', [req.params.id],
+      );
+      const recent = latest.rows.length ? await pool.query(
+        `select seq, innings, over + 1 as over_number, ball_in_over, batter, bowler,
+                runs_bat, extras, extra_type, wicket, is_legal, commentary
+         from balls where match_id = $1 and game = $2 and innings = $3
+         order by seq desc limit 18`,
+        [req.params.id, latest.rows[0].game, latest.rows[0].innings],
+      ) : { rows: [] };
+
+      // Full-match aggregates are computed in SQL; the recent-delivery window is
+      // retained only for immediate context, never as the source for player totals.
+      const [battingTotals, bowlingTotals, overTotals] = await Promise.all([
+        pool.query<{ batter: string; runs: number; balls_faced: number }>(
+          `select batter, coalesce(sum(runs_bat), 0)::int as runs,
+                  count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
+           from balls where match_id = $1
+           group by batter order by runs desc, batter asc`,
+          [req.params.id],
+        ),
+        pool.query<{ bowler: string; recorded_wickets: number }>(
+          `select bowler, count(*) filter (where wicket)::int as recorded_wickets
+           from balls where match_id = $1
+           group by bowler order by recorded_wickets desc, bowler asc`,
+          [req.params.id],
+        ),
+        pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number }>(
+          `select game, innings, over + 1 as over_number,
+                  coalesce(sum(runs_bat + extras), 0)::int as runs,
+                  count(*) filter (where wicket)::int as wickets
+           from balls where match_id = $1
+           group by game, innings, over
+           order by game, innings, over`,
+          [req.params.id],
+        ),
+      ]);
+
+      const score = latest.rows.length ? await pool.query(
+        `select coalesce(sum(runs_bat + extras),0)::int as runs,
+                count(*) filter (where wicket)::int as wickets,
+                count(*) filter (where is_legal)::int as legal_balls
+         from balls where match_id = $1 and game = $2 and innings = $3`,
+        [req.params.id, latest.rows[0].game, latest.rows[0].innings],
+      ) : { rows: [{ runs: 0, wickets: 0, legal_balls: 0 }] };
+
+      const facts = {
+        match: matchResult.rows[0],
+        currentInnings: latest.rows[0]?.innings ?? null,
+        currentGame: latest.rows[0]?.game ?? null,
+        currentScore: score.rows[0],
+        // Complete match aggregates, not just the latest 18 deliveries.
+        battingTotals: battingTotals.rows,
+        bowlingTotals: bowlingTotals.rows,
+        overTotals: overTotals.rows,
+        recentDeliveries: recent.rows.reverse(),
+      };
+
+      const question = parsed.data.question.toLowerCase();
+      const latestDelivery = recent.rows[0] as { batter?: string; bowler?: string; runs_bat?: number; extras?: number; wicket?: boolean; over_number?: number; ball_in_over?: number } | undefined;
+
+      // Answer questions that can be resolved exactly from stored data without
+      // asking the model to guess or spending an AI request.
+      // Future outcomes and exact future scores are not facts in the ball database.
+      // Answer these deterministically so the model cannot invent a forecast.
+      if (/\b(after|in)\s+\d+(?:\.\d+)?\s*overs?\b|\b(next|upcoming)\s+\d+\s*overs?\b|\b(exact|final|predicted)\s+(score|total|runs)\b|\bwhat\s+(will|would)\s+(the\s+)?(score|total|runs)\b|\b(predict|forecast)\b/.test(question)) {
+        return {
+          answer: 'I cannot give an exact future score. The match data only contains deliveries that have already happened, so any score after 10 overs would be a guess.',
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+      const batterQuestion = parsed.data.question.match(/how many runs did\s+(.+?)\s+(?:score|make|get)\b/i);
+      if (batterQuestion) {
+        const playerName = batterQuestion[1].trim().replace(/[?.!,]+$/, '');
+        const player = await pool.query<{ batter: string; runs: number; balls_faced: number }>(
+          `select batter, coalesce(sum(runs_bat), 0)::int as runs,
+                  count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
+           from balls where match_id = $1 and lower(trim(batter)) = lower(trim($2))
+           group by batter`,
+          [req.params.id, playerName],
+        );
+        if (!player.rows[0]) {
+          return { answer: `I cannot verify batting figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        }
+        const p = player.rows[0];
+        return { answer: `${p.batter} has scored ${p.runs} run(s) from ${p.balls_faced} ball(s) faced in the recorded match deliveries.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      const bowlerQuestion = parsed.data.question.match(/how many wickets did\s+(.+?)\s+(?:take|took|get|claim)\b/i);
+      if (bowlerQuestion) {
+        const playerName = bowlerQuestion[1].trim().replace(/[?.!,]+$/, '');
+        const player = await pool.query<{ bowler: string; recorded_wickets: number }>(
+          `select bowler, count(*) filter (where wicket)::int as recorded_wickets
+           from balls where match_id = $1 and lower(trim(bowler)) = lower(trim($2))
+           group by bowler`,
+          [req.params.id, playerName],
+        );
+        if (!player.rows[0]) {
+          return { answer: `I cannot verify bowling figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        }
+        const p = player.rows[0];
+        return { answer: `${p.bowler} has ${p.recorded_wickets} recorded wicket event(s) attributed to their deliveries. The stored data does not identify dismissal types, so it cannot confirm the official bowler-credit total.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      if (/top scorer|top run.?scorer|most runs|highest scorer/.test(question)) {
+        const top = facts.battingTotals as Array<{ batter: string; runs: number }>;
+        if (!top.length) return { answer: 'No batting figures are recorded for this match yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        return { answer: `${top[0].batter} is the top scorer in the stored match data with ${top[0].runs} run(s).`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      const overQuestion = parsed.data.question.match(/\bover\s+(\d{1,2})\b/i);
+      if (overQuestion && /runs|score|expensive|productive/.test(question)) {
+        const overNumber = Number(overQuestion[1]);
+        const matchingOvers = (facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number }>).filter((item) => item.over_number === overNumber);
+        if (!matchingOvers.length) return { answer: `No delivery data is recorded for over ${overNumber}.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        return { answer: matchingOvers.map((item) => `Game ${item.game}, innings ${item.innings}: over ${item.over_number} added ${item.runs} run(s)`).join('; ') + '.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      if (/who will win|who is going to win|predict.*winner|winner of this match/.test(question)) {
+        return { answer: 'I cannot predict the winner. The match is still being played, and the available ball data cannot establish a future result.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/who won the toss|toss winner|who has won the toss/.test(question)) {
+        return { answer: 'I cannot verify the toss result because toss information is not stored in the available match data.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/current score|score right now|how many runs|total runs/.test(question)) {
+        const s = facts.currentScore as { runs: number; wickets: number; legal_balls: number };
+        return { answer: `The current innings score is ${s.runs}/${s.wickets} after ${Math.floor(s.legal_balls / 6)}.${s.legal_balls % 6} overs.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/how many wickets|wickets fallen|number of wickets/.test(question)) {
+        const s = facts.currentScore as { wickets: number };
+        return { answer: `${s.wickets} wicket(s) have fallen in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/who bowled|latest bowler|last bowler/.test(question) && latestDelivery?.bowler) {
+        return { answer: `${latestDelivery.bowler} bowled the latest recorded delivery.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+      if (/who faced|who batted|latest batter|striker/.test(question) && latestDelivery?.batter) {
+        return { answer: `${latestDelivery.batter} faced the latest recorded delivery.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      try {
+        const answer = await groq(
+          `Answer this fan's question using only the match facts below. If the facts do not contain the answer, say you cannot verify it from the available match data. Do not use outside cricket knowledge to guess.\nQuestion: ${parsed.data.question}\nMatch facts: ${JSON.stringify(facts)}`,
+          300,
+        );
+        return { answer, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      } catch (error) {
+        req.log.error({ err: error }, 'ask match AI unavailable');
+        return reply.code(503).send({ error: 'ai_unavailable', message: 'Ask Match is temporarily unavailable. Please try again.' });
+      }
+    },
+  );
+
+  app.get<{ Params: { id: string } }>(
+    '/api/matches/:id/summary',
+    {
+      preHandler: authenticate,
+      config: { rateLimit: { max: 5, timeWindow: '1 minute', keyGenerator: (req) => req.headers.authorization ?? req.ip } },
+    },
+    async (req, reply) => {
+      const matchResult = await pool.query<{ id: string; name: string; team_a: string; team_b: string }>(
+        'select id, name, team_a, team_b from matches where id = $1',
+        [req.params.id],
+      );
+      if (!matchResult.rows.length) return reply.code(404).send({ error: 'match_not_found' });
+
+      const latest = await pool.query<{ game: number; innings: number }>(
+        'select game, innings from balls where match_id = $1 order by seq desc limit 1',
+        [req.params.id],
+      );
+      if (!latest.rows.length) {
+        return {
+          summary: 'No deliveries have been recorded for this match yet.',
+          highlights: [],
+          basedOn: { game: null, innings: null, deliveries: 0 },
+        };
+      }
+
+      const { game, innings } = latest.rows[0];
+      const [scoreResult, battersResult, oversResult, wicketsResult, deliveriesResult] = await Promise.all([
+        pool.query<{ runs: number; wickets: number; legal_balls: number }>(
+          `select coalesce(sum(runs_bat + extras), 0)::int as runs,
+                  count(*) filter (where wicket)::int as wickets,
+                  count(*) filter (where is_legal)::int as legal_balls
+           from balls where match_id = $1 and game = $2 and innings = $3`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ batter: string; runs: number; balls: number; fours: number; sixes: number }>(
+          `select batter, coalesce(sum(runs_bat), 0)::int as runs,
+                  count(*) filter (where is_legal)::int as balls,
+                  count(*) filter (where runs_bat = 4 and extra_type is null)::int as fours,
+                  count(*) filter (where runs_bat = 6 and extra_type is null)::int as sixes
+           from balls where match_id = $1 and game = $2 and innings = $3
+           group by batter order by runs desc, balls asc limit 3`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ over_number: number; runs: number }>(
+          `select over + 1 as over_number, coalesce(sum(runs_bat + extras), 0)::int as runs
+           from balls where match_id = $1 and game = $2 and innings = $3
+           group by over order by runs desc, over asc limit 1`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ batter: string; bowler: string; over_number: number }>(
+          `select batter, bowler, over + 1 as over_number
+           from balls where match_id = $1 and game = $2 and innings = $3 and wicket = true
+           order by seq desc limit 3`,
+          [req.params.id, game, innings],
+        ),
+        pool.query<{ count: number }>(
+          'select count(*)::int as count from balls where match_id = $1 and game = $2 and innings = $3',
+          [req.params.id, game, innings],
+        ),
+      ]);
+
+      const score = scoreResult.rows[0];
+      const overs = `${Math.floor(score.legal_balls / 6)}.${score.legal_balls % 6}`;
+      const match = matchResult.rows[0];
+      const battingTeam = innings % 2 === 1 ? match.team_a : match.team_b;
+      const bowlingTeam = innings % 2 === 1 ? match.team_b : match.team_a;
+      const topBatters = battersResult.rows;
+      const bestOver = oversResult.rows[0];
+      const wickets = wicketsResult.rows;
+
+      const highlights: string[] = [];
+      if (topBatters[0]) {
+        const player = topBatters[0];
+        highlights.push(`${player.batter} top-scored with ${player.runs} run(s) from ${player.balls} legal ball(s), including ${player.fours} four(s) and ${player.sixes} six(es).`);
+      }
+      if (bestOver) highlights.push(`Over ${bestOver.over_number} was the most productive, adding ${bestOver.runs} run(s).`);
+      if (wickets.length) {
+        const latestWicket = wickets[0];
+        highlights.push(`${wickets.length} recent wicket event(s) are recorded; the latest was ${latestWicket.batter} in over ${latestWicket.over_number}, bowled by ${latestWicket.bowler}.`);
+      } else {
+        highlights.push('No wickets are recorded in this innings so far.');
+      }
+
+      const facts = {
+        match: match.name,
+        battingTeam,
+        bowlingTeam,
+        innings,
+        score: `${score.runs}/${score.wickets}`,
+        overs,
+        runRate: score.legal_balls ? Number((score.runs * 6 / score.legal_balls).toFixed(2)) : 0,
+        topBatters,
+        mostProductiveOver: bestOver ?? null,
+        recentWickets: wickets,
+        deliveries: deliveriesResult.rows[0].count,
+      };
+
+      let summary = `${battingTeam} have scored ${facts.score} in ${overs} overs. ${topBatters[0] ? `${topBatters[0].batter} leads the scoring with ${topBatters[0].runs} runs. ` : ''}${wickets.length ? `${score.wickets} wicket(s) have fallen.` : 'The innings remains wicketless.'}`;
+      try {
+        summary = await groq(
+          `Write a concise 2-sentence innings recap using only these stored match facts. Do not infer momentum, intent, partnerships, match result, or any missing details. Do not add facts or names absent from the data. Match facts: ${JSON.stringify(facts)}`,
+          130,
+        );
+      } catch (error) {
+        req.log.warn({ err: error }, 'innings summary AI unavailable; using factual summary');
+      }
+
+      return {
+        summary,
+        highlights: highlights.slice(0, 3),
+        score: { ...score, overs, runRate: facts.runRate },
+        battingTeam,
+        bowlingTeam,
+        basedOn: { game, innings, deliveries: facts.deliveries },
+      };
+    },
+  );
+}
