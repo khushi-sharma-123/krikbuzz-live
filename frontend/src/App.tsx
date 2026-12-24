@@ -910,7 +910,7 @@ function Dashboard({
             {pushBusy ? 'Please wait...' : pushEnabled ? 'Turn off alerts' : 'Enable wicket alerts'}
           </button>
         </section>
-        <section className="flex flex-wrap items-center justify-between gap-3">
+        <section className="kb-dashboard-heading flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="mb-3 flex items-center gap-2 text-emerald-300/80">
               <Activity size={15} />
@@ -960,7 +960,7 @@ function Dashboard({
           </section>
         ) : (
           <>
-            <section id="match-centre" className="scroll-mt-24 overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-[#142b2a] to-[#101a27] shadow-xl">
+            <section id="match-centre" className="kb-live-match scroll-mt-24 overflow-hidden rounded-[1.7rem] border border-white/10 bg-gradient-to-br from-[#142b2a] to-[#101a27] shadow-xl">
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-4 sm:px-8">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-green-400">
@@ -996,7 +996,7 @@ function Dashboard({
                 </div>
               </div>
 
-              <div className="grid gap-8 p-6 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:p-10">
+              <div className="kb-score-stage grid gap-8 p-6 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:p-10">
                 <div className="text-center sm:text-left">
                   <p className="text-xs font-bold uppercase tracking-widest text-gray-400">TEAM A</p>
                   <div className="mt-2 flex items-center justify-center gap-3 sm:justify-start">
@@ -1010,7 +1010,7 @@ function Dashboard({
                   ) : <p className="mt-3 text-xs text-gray-500">Toss / innings not set</p>}
                 </div>
 
-                <div className="broadcast-score flex flex-col items-center justify-center text-center">
+                <div className="kb-score-core broadcast-score flex flex-col items-center justify-center text-center">
                   <div className="mb-2 flex items-center gap-2 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-300">
                     <Radio size={13} className="animate-pulse" />
                     Live broadcast
@@ -1023,7 +1023,7 @@ function Dashboard({
                   <div className="flex items-center justify-center gap-2 sm:gap-4">
                     <CricketBall />
                     <div>
-                      <p className="mt-1 text-5xl font-black tabular-nums tracking-tight sm:text-6xl">
+                      <p className="kb-score-number mt-1 text-5xl font-black tabular-nums tracking-tight sm:text-6xl">
                         {match.score.runs}
                         <span className="text-green-400">/{match.score.wickets}</span>
                       </p>
@@ -1051,7 +1051,7 @@ function Dashboard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 border-t border-white/10 bg-black/10 p-5 sm:grid-cols-4 sm:px-8">
+              <div className="kb-score-stats grid grid-cols-2 gap-3 border-t border-white/10 bg-black/10 p-5 sm:grid-cols-4 sm:px-8">
                 <div>
                   <p className="text-xs text-gray-400">Run Rate</p>
                   <p className="mt-1 text-xl font-bold">
@@ -1080,8 +1080,8 @@ function Dashboard({
             </section>
 
             {/* Broadcast insights: compact player cards and animated commentary timeline */}
-            <section className="grid gap-4 xl:grid-cols-[0.82fr_1.5fr]">
-              <div className="relative overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-br from-[#102b2b] via-[#101d2a] to-[#0b1723] p-5 sm:p-6">
+            <section className="kb-insight-grid grid gap-4 xl:grid-cols-[0.82fr_1.5fr]">
+              <div className="kb-player-panel relative overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-br from-[#102b2b] via-[#101d2a] to-[#0b1723] p-5 sm:p-6">
                 <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-emerald-400/10 blur-3xl" />
                 <div className="relative flex items-center justify-between gap-3">
                   <div>
@@ -1117,7 +1117,7 @@ function Dashboard({
                 )}
               </div>
 
-              <div className="relative overflow-hidden rounded-2xl border border-sky-300/15 bg-gradient-to-br from-[#111f30] via-[#101b29] to-[#0b1723] p-5 sm:p-6">
+              <div className="kb-commentary-panel relative overflow-hidden rounded-2xl border border-sky-300/15 bg-gradient-to-br from-[#111f30] via-[#101b29] to-[#0b1723] p-5 sm:p-6">
                 <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-sky-400/10 blur-3xl" />
                 <div className="relative flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -1133,7 +1133,7 @@ function Dashboard({
                   <div className="relative mt-5 space-y-2.5">
                     <div className="absolute bottom-5 left-[19px] top-5 w-px bg-gradient-to-b from-sky-300/60 via-sky-300/20 to-transparent" />
                     {balls.slice(0, 4).map((ball, index) => (
-                      <article key={ball.seq} className="group relative flex gap-3 rounded-xl border border-white/[0.07] bg-black/20 p-3 transition duration-300 hover:translate-x-1 hover:border-sky-300/30 hover:bg-sky-300/[0.04]">
+                      <article key={ball.seq} className="kb-delivery-item group relative flex gap-3 rounded-xl border border-white/[0.07] bg-black/20 p-3 transition duration-300 hover:translate-x-1 hover:border-sky-300/30 hover:bg-sky-300/[0.04]">
                         <div className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black shadow-lg transition group-hover:scale-105 ${ball.wicket ? 'bg-red-500/20 text-red-300 ring-1 ring-red-400/30' : ball.runs >= 4 ? 'bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/20' : 'bg-slate-700/80 text-white ring-1 ring-white/10'}`}>{ball.wicket ? 'W' : ball.label}</div>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2 text-[9px] font-black uppercase tracking-[0.16em] text-gray-500">
@@ -1155,7 +1155,7 @@ function Dashboard({
             </section>
 
             {/* Prediction section */}
-            <section id="predictions" className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="predictions" className="kb-feature-section kb-predictions scroll-mt-24 rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-green-400">
@@ -1260,7 +1260,7 @@ function Dashboard({
             </section>
 
             {/* Leaderboard */}
-            <section id="leaderboard" className="scroll-mt-24 rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="leaderboard" className="kb-feature-section kb-leaderboard scroll-mt-24 rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-green-400">
@@ -1433,7 +1433,7 @@ function Dashboard({
             </div>
 
             {/* AI innings summary: generated only from persisted delivery data */}
-            <section id="ai-studio" className="scroll-mt-24 rounded-2xl border border-amber-200/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="ai-studio" className="kb-feature-section kb-ai-studio scroll-mt-24 rounded-2xl border border-amber-200/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-300">AI match intelligence</p>
@@ -1478,7 +1478,7 @@ function Dashboard({
             </section>
 
             {/* Fan chat with AI moderation */}
-            <section id="fan-chat" className="scroll-mt-24 rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
+            <section id="fan-chat" className="kb-feature-section kb-fan-chat scroll-mt-24 rounded-2xl border border-emerald-200/10 bg-[#101a27] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">Community stand</p>
