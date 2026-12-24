@@ -1819,13 +1819,13 @@ function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) 
           <div className="flex items-center gap-3"><span className="hidden text-sm text-gray-300 sm:block">{user.name} · Admin</span><button onClick={() => setShowMatchCentre(true)} className="rounded-lg border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-300/20">Fan Match Centre</button><button onClick={onLogout} className="rounded-lg border border-red-400/30 px-3 py-2 text-sm text-red-300">Logout</button></div>
         </div>
       </header>
-      <main className="admin-console w-full max-w-none space-y-5 px-4 py-7 sm:px-8 lg:px-10 2xl:px-14">
-        <section><p className="text-[10px] font-black uppercase tracking-[.25em] text-emerald-300">Match operations / control room</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Pro Scoring Console</h1><p className="mt-1 text-sm text-gray-400">Manage the simulator or record deliveries manually. Manual scoring is admin-only.</p></section>
+      <main className="admin-console kb-console w-full max-w-none space-y-5 px-4 py-7 sm:px-8 lg:px-10 2xl:px-14">
+        <section className="kb-dashboard-heading"><p className="text-[10px] font-black uppercase tracking-[.25em] text-emerald-300">Match operations / control room</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Pro Scoring Console</h1><p className="mt-1 text-sm text-gray-400">Manage the simulator or record deliveries manually. Manual scoring is admin-only.</p></section>
         {notice && <div role="status" className="rounded-xl border border-emerald-300/20 bg-emerald-300/10 p-3 text-sm text-emerald-200">{notice}</div>}
         {error && <div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/10 p-3 text-sm text-red-200">{error}</div>}
 
         <section className="grid gap-5 xl:grid-cols-[1fr_1fr]">
-          <div className="admin-panel rounded-2xl border border-white/10 p-5">
+          <div className="admin-panel kb-console-panel rounded-2xl border border-white/10 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Live match control</p><h2 className="mt-1 text-xl font-black">Simulator operations</h2></div><label className="text-xs text-gray-400">Match ID<input value={matchId} onChange={e => setMatchId(e.target.value)} className="ml-2 w-24 rounded-lg border border-white/10 bg-black/30 px-2 py-2 text-white" /></label></div>
             <div className="mt-5 rounded-xl border border-white/10 bg-black/20 p-4"><p className="text-xs font-bold uppercase tracking-widest text-gray-400">Simulator status</p><p className="mt-2 text-lg font-black">{status}</p><p className="mt-1 text-xs text-gray-500">Manual scoring automatically stops the demo simulator before recording.</p></div>
             <div className="mt-4 grid gap-2 sm:grid-cols-3">
@@ -1835,7 +1835,7 @@ function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) 
             </div>
           </div>
 
-          <div className="admin-panel rounded-2xl border border-emerald-300/20 p-5">
+          <div className="admin-panel kb-console-panel rounded-2xl border border-emerald-300/20 p-5">
             <div className="flex items-center gap-2 text-emerald-300"><Gauge size={18}/><h2 className="font-bold">Current innings</h2></div>
             {currentScore ? <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="rounded-xl bg-black/20 p-3"><p className="text-xs text-gray-400">Game</p><p className="mt-1 text-xl font-black">{currentScore.game}</p></div>
@@ -1847,7 +1847,7 @@ function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) 
           </div>
         </section>
 
-        <section className="admin-panel rounded-2xl border border-white/10 p-5 sm:p-6">
+        <section className="admin-panel kb-console-panel rounded-2xl border border-white/10 p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] font-bold uppercase tracking-widest text-emerald-300">Live scoring desk</p><h2 className="mt-1 text-2xl font-black">Record a delivery</h2><p className="mt-1 text-sm text-gray-400">The saved ball is broadcast to connected fans and updates the scoreboard.</p></div><span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-xs font-bold text-emerald-200">ADMIN ONLY</span></div>
           <form onSubmit={submitManualBall} className="mt-6 grid gap-4 lg:grid-cols-2">
             <label className="text-sm text-gray-300">Batter<input required value={batter} onChange={e => setBatter(e.target.value)} placeholder="e.g. Virat Kohli" className="mt-2 w-full rounded-xl border border-white/10 bg-black/25 px-4 py-3 text-white outline-none focus:border-emerald-400" /></label>
