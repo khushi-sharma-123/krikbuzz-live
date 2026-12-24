@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { createClient } from 'redis';
 import type { FastifyInstance } from 'fastify';
 import type { BallDTO } from './scoreboard.js';
+import type { ProviderMatchDTO } from './cricket-provider.js';
 
 // Local delivery remains fast; Redis optionally forwards events to other instances.
 export const bus = new EventEmitter();
@@ -25,7 +26,10 @@ export type CommentaryDTO = {
   commentary: string;
 };
 
+type ProviderMatchEvent = { type: 'provider_match'; match: ProviderMatchDTO };
+
 type SharedEvent =
+  | { type: 'provider_match'; payload: ProviderMatchEvent }
   | { type: 'ball'; payload: BallDTO }
   | { type: 'chat'; payload: ChatDTO }
   | { type: 'commentary'; payload: CommentaryDTO };
@@ -45,6 +49,11 @@ function publish(event: SharedEvent): void {
     // Local delivery has already happened; Redis is only the cross-instance layer.
     console.error('Redis event publish failed:', err);
   });
+}
+
+export function emitProviderMatch(match: ProviderMatchDTO): void {
+  bus.emit('provider_match', { type: 'provider_match', match } satisfies ProviderMatchEvent);
+  publish({ type: 'provider_match', payload: { type: 'provider_match', match } });
 }
 
 export function emitBall(ball: BallDTO): void {
@@ -87,7 +96,8 @@ export async function initRedisEvents(app: FastifyInstance): Promise<void> {
         const event = JSON.parse(raw) as RedisEnvelope;
         if (event.origin === instanceId) return;
 
-        if (event.type === 'ball') bus.emit('ball', event.payload);
+        if (event.type === 'provider_match') bus.emit('provider_match', event.payload);
+        else if (event.type === 'ball') bus.emit('ball', event.payload);
         else if (event.type === 'chat') bus.emit('chat', event.payload);
         else if (event.type === 'commentary') bus.emit('commentary', event.payload);
       } catch (err) {
