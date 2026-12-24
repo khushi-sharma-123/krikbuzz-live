@@ -1840,3 +1840,92 @@ body {
     box-shadow: inset 0 1px 0 rgba(236, 253, 245, .07), 0 20px 44px rgba(0,0,0,.2) !important;
   }
 }
+
+
+/* ===== DASHBOARD-WIDE VISUAL SYSTEM =====
+   One forest-green family across every section; tonal variation creates hierarchy
+   without switching back to unrelated navy panels. */
+.broadcast-app header {
+  background: rgba(5, 27, 18, .92) !important;
+  border-color: rgba(134, 239, 172, .16) !important;
+  backdrop-filter: blur(18px);
+}
+.broadcast-app main .kb-feature-section,
+.broadcast-app main .kb-live-match {
+  border-color: rgba(134, 239, 172, .20) !important;
+  box-shadow: inset 0 1px 0 rgba(236,253,245,.045), 0 16px 42px rgba(0,0,0,.16);
+}
+.broadcast-app main .kb-feature-section {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(74,222,128,.075), transparent 43%),
+    linear-gradient(145deg, #103323 0%, #0b291d 58%, #092319 100%) !important;
+}
+.broadcast-app main .kb-predictions,
+.broadcast-app main .kb-leaderboard,
+.broadcast-app main .kb-fan-chat {
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(110,231,183,.09), transparent 42%),
+    linear-gradient(145deg, #123526 0%, #0d2b1e 55%, #0a2419 100%) !important;
+}
+.broadcast-app main .kb-live-match {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(74,222,128,.11), transparent 42%),
+    radial-gradient(ellipse at 95% 100%, rgba(16,185,129,.08), transparent 40%),
+    linear-gradient(145deg, #102f22, #0b251a 58%, #092117) !important;
+}
+.broadcast-app main .kb-feature-section h2,
+.broadcast-app main .kb-feature-section h3 {
+  color: #ecfdf5;
+}
+.broadcast-app main .kb-feature-section p {
+  color: #c2d9cb;
+}
+/* Inner controls and data tiles use a lighter forest surface, not blue-grey. */
+.broadcast-app main .kb-feature-section .bg-\[\#101a27\],
+.broadcast-app main .kb-feature-section .bg-\[\#111b27\],
+.broadcast-app main .kb-feature-section .bg-slate-800,
+.broadcast-app main .kb-feature-section .bg-gray-800 {
+  background: linear-gradient(135deg, rgba(29,75,52,.72), rgba(13,48,33,.86)) !important;
+}
+.broadcast-app main .kb-feature-section input,
+.broadcast-app main .kb-feature-section textarea,
+.broadcast-app main .kb-feature-section select {
+  color: #ecfdf5 !important;
+  background: rgba(3, 24, 16, .72) !important;
+  border-color: rgba(134,239,172,.22) !important;
+}
+.broadcast-app main .kb-feature-section input::placeholder,
+.broadcast-app main .kb-feature-section textarea::placeholder {
+  color: #91ad9d !important;
+}
+.broadcast-app main .kb-feature-section button:not(.kb-ai-action) {
+  transition: transform .2s ease, border-color .2s ease, filter .2s ease, box-shadow .2s ease;
+}
+.broadcast-app main .kb-feature-section button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+.broadcast-app main .kb-feature-section button:focus-visible,
+.broadcast-app header a:focus-visible {
+  outline: 2px solid #86efac;
+  outline-offset: 3px;
+}
+.broadcast-app .kb-install-banner {
+  background: linear-gradient(100deg, rgba(20,75,48,.76), rgba(9,43,29,.84)) !important;
+  border-color: rgba(134,239,172,.22) !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .broadcast-app main .kb-feature-section,
+  .broadcast-app main .kb-live-match {
+    transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease;
+  }
+  .broadcast-app main .kb-feature-section:hover {
+    border-color: rgba(167,243,208,.32) !important;
+    box-shadow: inset 0 1px 0 rgba(236,253,245,.06), 0 20px 48px rgba(0,0,0,.2);
+  }
+}
+@media (max-width: 720px) {
+  .broadcast-app main .kb-feature-section,
+  .broadcast-app main .kb-live-match {
+    border-radius: 1.15rem !important;
+  }
+}
