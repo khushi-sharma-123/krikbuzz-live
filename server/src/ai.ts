@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool } from './db.js';
-import { authenticate } from './auth.js';
+import { authenticate, userRateLimitKey } from './auth.js';
 import { bus, emitCommentary, type CommentaryDTO } from './events.js';
 import type { BallDTO } from './scoreboard.js';
 
@@ -100,7 +100,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { id: string } }>(
     '/api/matches/:id/ask',
-    { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: (req) => req.headers.authorization ?? req.ip } } },
+    { preHandler: authenticate, config: { rateLimit: { max: 10, timeWindow: '1 minute', keyGenerator: userRateLimitKey } } },
     async (req, reply) => {
       const parsed = askSchema.safeParse(req.body);
       if (!parsed.success) return reply.code(400).send({ error: 'invalid_input', details: parsed.error.issues });
