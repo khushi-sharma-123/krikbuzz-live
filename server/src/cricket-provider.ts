@@ -2,8 +2,11 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 const API_BASE = 'https://api.cricapi.com/v1/currentMatches';
-// Keep the free 100-hit daily quota safe, even with multiple app instances.
-const CACHE_TTL_MS = 60 * 60 * 1000;
+const SCORECARD_BASE = 'https://api.cricapi.com/v1/match_scorecard';
+// Keep the free 100-hit daily quota safe. Current match list is shared across
+// all fans; detailed scorecards are fetched only on demand and cached longer.
+const MATCH_CACHE_TTL_MS = 60 * 60 * 1000;
+const SCORECARD_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const providerScoreSchema = z.object({
   r: z.number().optional(),
@@ -49,13 +52,74 @@ const providerResponseSchema = z.object({
 
 type ProviderMatch = z.infer<typeof providerMatchSchema>;
 
-let cached:
-  | { matches: ProviderMatch[]; info: z.infer<typeof providerResponseSchema>['info']; cachedAt: string; expiresAt: number }
-  | null = null;
-let inFlight: Promise<NonNullable<typeof cached>> | null = null;
+export type ProviderMatchDTO = {
+  id: string;
+  name: string;
+  matchType: string | null;
+  status: string;
+  venue: string | null;
+  date: string | null;
+  dateTimeGMT: string | null;
+  teams: string[];
+  teamInfo: { name: string; shortname?: string; img?: string }[];
+  score: { r?: number; w?: number; o?: number; inning?: string }[];
+  seriesId: string | null;
+  fantasyEnabled: boolean;
+  ballByBallEnabled: boolean;
+  matchStarted: boolean;
+  matchEnded: boolean;
+};
 
-async function loadCurrentMatches(apiKey: string) {
-  if (cached && cached.expiresAt > Date.now()) return cached;
+type MatchCache = {
+  matches: ProviderMatch[];
+  info: z.infer<typeof providerResponseSchema>['info'];
+  cachedAt: string;
+  expiresAt: number;
+};
+
+let cached: MatchCache | null = null;
+let inFlight: Promise<MatchCache> | null = null;
+
+type ScorecardCache = {
+  data: Record<string, unknown> | null;
+  available: boolean;
+  reason: string | null;
+  info: { hitsToday?: number; hitsLimit?: number } | null;
+  cachedAt: string;
+  expiresAt: number;
+};
+
+const scorecardCache = new Map<string, ScorecardCache>();
+const scorecardInFlight = new Map<string, Promise<ScorecardCache>>();
+
+function getApiKey(): string {
+  const apiKey = process.env.CRICKETDATA_API_KEY;
+  if (!apiKey) throw new Error('cricket_provider_not_configured');
+  return apiKey;
+}
+
+function toMatchDTO(match: ProviderMatch): ProviderMatchDTO {
+  return {
+    id: match.id,
+    name: match.name,
+    matchType: match.matchType ?? null,
+    status: match.status ?? 'Status unavailable',
+    venue: match.venue ?? null,
+    date: match.date ?? null,
+    dateTimeGMT: match.dateTimeGMT ?? null,
+    teams: match.teams ?? [],
+    teamInfo: match.teamInfo ?? [],
+    score: match.score ?? [],
+    seriesId: match.series_id ?? null,
+    fantasyEnabled: match.fantasyEnabled ?? false,
+    ballByBallEnabled: match.bbbEnabled ?? false,
+    matchStarted: match.matchStarted ?? false,
+    matchEnded: match.matchEnded ?? false,
+  };
+}
+
+async function loadCurrentMatches(apiKey: string, force = false): Promise<MatchCache> {
+  if (!force && cached && cached.expiresAt > Date.now()) return cached;
   if (inFlight) return inFlight;
 
   inFlight = (async () => {
@@ -64,9 +128,7 @@ async function loadCurrentMatches(apiKey: string) {
     url.searchParams.set('offset', '0');
 
     const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!response.ok) {
-      throw new Error(`Cricket data provider returned HTTP ${response.status}`);
-    }
+    if (!response.ok) throw new Error(`Cricket data provider returned HTTP ${response.status}`);
 
     const raw: unknown = await response.json();
     const parsed = providerResponseSchema.safeParse(raw);
@@ -75,11 +137,11 @@ async function loadCurrentMatches(apiKey: string) {
     }
 
     const now = Date.now();
-    const result = {
+    const result: MatchCache = {
       matches: parsed.data.data ?? [],
       info: parsed.data.info,
       cachedAt: new Date(now).toISOString(),
-      expiresAt: now + CACHE_TTL_MS,
+      expiresAt: now + MATCH_CACHE_TTL_MS,
     };
     cached = result;
     return result;
@@ -92,41 +154,120 @@ async function loadCurrentMatches(apiKey: string) {
   }
 }
 
+export async function getProviderMatches() {
+  const result = await loadCurrentMatches(getApiKey());
+  return {
+    matches: result.matches.map(toMatchDTO),
+    cachedAt: result.cachedAt,
+    cacheTtlSeconds: MATCH_CACHE_TTL_MS / 1000,
+    quota: result.info ?? null,
+  };
+}
+
+/** One shared refresh can be used by the provider-match WebSocket broadcaster. */
+export async function refreshProviderMatches() {
+  const result = await loadCurrentMatches(getApiKey(), true);
+  return result.matches.map(toMatchDTO);
+}
+
+async function loadScorecard(matchId: string): Promise<ScorecardCache> {
+  const existing = scorecardCache.get(matchId);
+  if (existing && existing.expiresAt > Date.now()) return existing;
+  const pending = scorecardInFlight.get(matchId);
+  if (pending) return pending;
+
+  const request = (async (): Promise<ScorecardCache> => {
+    const url = new URL(SCORECARD_BASE);
+    url.searchParams.set('apikey', getApiKey());
+    url.searchParams.set('offset', '0');
+    url.searchParams.set('id', matchId);
+
+    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(`Cricket scorecard provider returned HTTP ${response.status}`);
+
+    const raw: unknown = await response.json();
+    const parsed = z.object({
+      status: z.string(),
+      message: z.string().optional(),
+      info: z.object({
+        hitsToday: z.number().optional(),
+        hitsLimit: z.number().optional(),
+      }).optional(),
+      data: z.record(z.string(), z.unknown()).optional(),
+    }).safeParse(raw);
+
+    if (!parsed.success) throw new Error('Cricket scorecard provider returned an unexpected response');
+
+    const now = Date.now();
+    const success = parsed.data.status === 'success' && !!parsed.data.data;
+    const result: ScorecardCache = {
+      data: success ? parsed.data.data! : null,
+      available: success,
+      reason: success ? null : parsed.data.message ?? 'scorecard_not_available_for_this_match',
+      info: parsed.data.info ?? null,
+      cachedAt: new Date(now).toISOString(),
+      expiresAt: now + SCORECARD_CACHE_TTL_MS,
+    };
+    // Cache unavailable responses too, so unsupported matches do not consume
+    // the provider quota every time a fan opens the scorecard.
+    scorecardCache.set(matchId, result);
+    if (scorecardCache.size > 100) {
+      const oldestKey = scorecardCache.keys().next().value;
+      if (oldestKey) scorecardCache.delete(oldestKey);
+    }
+    return result;
+  })();
+
+  scorecardInFlight.set(matchId, request);
+  try {
+    return await request;
+  } finally {
+    scorecardInFlight.delete(matchId);
+  }
+}
+
 export async function cricketProviderRoutes(app: FastifyInstance) {
   app.get('/api/cricket/matches', async (request, reply) => {
-    const apiKey = process.env.CRICKETDATA_API_KEY;
-    if (!apiKey) {
-      return reply.code(503).send({ error: 'cricket_provider_not_configured' });
+    try {
+      return { source: 'CricketData.org', ...(await getProviderMatches()) };
+    } catch (error) {
+      if (error instanceof Error && error.message === 'cricket_provider_not_configured') {
+        return reply.code(503).send({ error: 'cricket_provider_not_configured' });
+      }
+      request.log.error({ err: error }, 'CricketData.org match fetch failed');
+      return reply.code(502).send({ error: 'cricket_provider_unavailable' });
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/cricket/matches/:id/scorecard', async (request, reply) => {
+    const id = z.string().uuid().safeParse(request.params.id);
+    if (!id.success) return reply.code(400).send({ error: 'invalid_match_id' });
+
+    // CricketData documents Fantasy Scorecard as a paid-plan API. Keep it
+    // disabled unless the account owner explicitly confirms paid access.
+    if (process.env.CRICKETDATA_FANTASY_ENABLED !== 'true') {
+      return reply.code(403).send({
+        error: 'scorecard_feature_requires_paid_plan',
+        available: false,
+        message: 'Detailed scorecards require an enabled CricketData Fantasy API subscription.',
+      });
     }
 
     try {
-      const result = await loadCurrentMatches(apiKey);
+      const result = await loadScorecard(id.data);
       return {
+        matchId: id.data,
         source: 'CricketData.org',
+        available: result.available,
+        reason: result.reason,
+        scorecard: result.data,
+        quota: result.info,
         cachedAt: result.cachedAt,
-        cacheTtlSeconds: CACHE_TTL_MS / 1000,
-        quota: result.info ?? null,
-        matches: result.matches.map((match) => ({
-          id: match.id,
-          name: match.name,
-          matchType: match.matchType ?? null,
-          status: match.status ?? 'Status unavailable',
-          venue: match.venue ?? null,
-          date: match.date ?? null,
-          dateTimeGMT: match.dateTimeGMT ?? null,
-          teams: match.teams ?? [],
-          teamInfo: match.teamInfo ?? [],
-          score: match.score ?? [],
-          seriesId: match.series_id ?? null,
-          fantasyEnabled: match.fantasyEnabled ?? false,
-          ballByBallEnabled: match.bbbEnabled ?? false,
-          matchStarted: match.matchStarted ?? false,
-          matchEnded: match.matchEnded ?? false,
-        })),
+        cacheTtlSeconds: SCORECARD_CACHE_TTL_MS / 1000,
       };
     } catch (error) {
-      request.log.error({ err: error }, 'CricketData.org match fetch failed');
-      return reply.code(502).send({ error: 'cricket_provider_unavailable' });
+      request.log.error({ err: error, matchId: id.data }, 'CricketData.org scorecard fetch failed');
+      return reply.code(502).send({ error: 'cricket_provider_unavailable', available: false });
     }
   });
 }
