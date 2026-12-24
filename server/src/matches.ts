@@ -61,7 +61,7 @@ function matchSummary(m: MatchRow, score: Scoreboard) {
 
 const ballsQuery = z.object({
   since: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(5000).default(2000),
+  limit: z.coerce.number().int().min(1).max(100000).default(100000),
 });
 
 const simulateBody = z.object({
