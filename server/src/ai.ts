@@ -85,7 +85,7 @@ function fallbackCommentary(ball: BallDTO): string {
 
 async function saveAndBroadcastCommentary(ball: BallDTO, commentary: string): Promise<void> {
   const result = await pool.query(
-    'update balls set commentary = $1 where match_id = $2 and seq = $3 returning seq',
+    'update balls set commentary = $1 where match_id = $2 and seq = $3 and commentary is null returning seq',
     [commentary, ball.matchId, ball.seq],
   );
   if (result.rowCount) emitCommentary({ type: 'commentary', matchId: ball.matchId, seq: ball.seq, commentary });
