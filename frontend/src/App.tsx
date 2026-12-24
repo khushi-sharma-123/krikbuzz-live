@@ -152,6 +152,7 @@ function Dashboard({
   const [providerFilter, setProviderFilter] = useState<'live' | 'upcoming' | 'completed' | 'all'>('all');
   const [selectedProviderMatch, setSelectedProviderMatch] = useState<ProviderMatch | null>(null);
   const [showAllProviderMatches, setShowAllProviderMatches] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [connection, setConnection] = useState<
     'connecting' | 'live' | 'reconnecting'
@@ -751,8 +752,12 @@ function Dashboard({
             <a className="kb-nav-link" href="#match-centre">Live centre</a>
             <a className="kb-nav-link" href="#teams-directory">Teams</a>
             <a className="kb-nav-link" href="#predictions">Predictions</a>
+            <a className="kb-nav-link" href="#leaderboard">Leaderboard</a>
             <a className="kb-nav-link" href="#ai-studio">AI studio</a>
             <a className="kb-nav-link" href="#fan-chat">Fan zone</a>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className="lg:hidden rounded-lg border border-emerald-200/20 px-3 py-2 text-sm font-bold text-emerald-100" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(value => !value)}>{mobileNavOpen ? '✕' : '☰'}<span className="sr-only">Menu</span></button>
           </div>
           <div className="flex items-center gap-3">
             <div className="hidden text-right sm:block">
@@ -772,6 +777,20 @@ function Dashboard({
             </button>
           </div>
         </nav>
+        {mobileNavOpen && (
+          <nav className="grid grid-cols-2 gap-2 border-t border-emerald-200/10 bg-[#061810]/95 px-4 py-3 sm:grid-cols-3 lg:hidden" aria-label="Mobile navigation">
+            {[
+              ['Live centre', '#match-centre'],
+              ['Teams', '#teams-directory'],
+              ['Predictions', '#predictions'],
+              ['Leaderboard', '#leaderboard'],
+              ['AI studio', '#ai-studio'],
+              ['Fan zone', '#fan-chat'],
+            ].map(([label, href]) => (
+              <a key={href} href={href} onClick={() => setMobileNavOpen(false)} className="kb-nav-link text-center">{label}</a>
+            ))}
+          </nav>
+        )}
       </header>
 
       <main className="broadcast-shell w-full max-w-none space-y-6 px-4 py-8 sm:px-8 lg:px-10 2xl:px-14">
