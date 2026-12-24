@@ -562,13 +562,14 @@ function Dashboard({
   const predictionOver = match
     ? match.score.inningsComplete
       ? 0
-      : match.score.nextOver ?? 0
-    : 0;
+      : match.score.nextOver ?? -1
+    : -1;
 
   const canPredict =
     !!match &&
     match.status.toLowerCase() === 'live' &&
     predictionInnings > 0 &&
+    predictionOver >= 0 &&
     predictionOver < match.score.maxOvers;
 
   // Retrieve the user's saved prediction whenever the active over changes.
