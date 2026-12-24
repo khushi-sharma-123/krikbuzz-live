@@ -122,8 +122,8 @@ async function processCommentaryJob(): Promise<void> {
        where (status = 'pending' and available_at <= now())
           or (status = 'processing' and locked_until < now())
        order by created_at
-       for update skip locked
-       limit 1`,
+       limit 1
+       for update skip locked`,
     );
     if (!claimed.rows.length) {
       await client.query('COMMIT');
