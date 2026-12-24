@@ -160,7 +160,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
         currentInnings: latest.rows[0]?.innings ?? null,
         currentGame: latest.rows[0]?.game ?? null,
         currentScore: score.rows[0],
-        // Complete match aggregates, not just the latest 18 deliveries.
+        // Current-game aggregates, not just the latest 18 deliveries.
         battingTotals: battingTotals.rows,
         bowlingTotals: bowlingTotals.rows,
         overTotals: overTotals.rows,
@@ -168,7 +168,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
       };
 
       const question = parsed.data.question.toLowerCase();
-      const latestDelivery = recent.rows[0] as { batter?: string; bowler?: string; runs_bat?: number; extras?: number; wicket?: boolean; over_number?: number; ball_in_over?: number } | undefined;
+      const latestDelivery = recent.rows[recent.rows.length - 1] as { batter?: string; bowler?: string; runs_bat?: number; extras?: number; wicket?: boolean; over_number?: number; ball_in_over?: number } | undefined;
 
       // Answer questions that can be resolved exactly from stored data without
       // asking the model to guess or spending an AI request.
@@ -204,7 +204,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
           `select bowler, count(*) filter (where wicket)::int as recorded_wickets
            from balls where match_id = $1 and game = $2 and lower(trim(bowler)) = lower(trim($3))
            group by bowler`,
-          [req.params.id, playerName],
+          [req.params.id, facts.currentGame ?? 1, playerName],
         );
         if (!player.rows[0]) {
           return { answer: `I cannot verify bowling figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
