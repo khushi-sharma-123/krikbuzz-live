@@ -224,7 +224,13 @@ export async function registerAiRoutes(app: FastifyInstance) {
       }
       const batterQuestion = parsed.data.question.match(/how many runs did\s+(.+?)\s+(?:score|make|get)\b/i);
       if (batterQuestion) {
-        const playerName = batterQuestion[1].trim().replace(/[?.!,]+$/, '');
+        const requestedBatter = batterQuestion[1].trim().replace(/[?.!,]+$/, '');
+        if (/^(the\s+)?(top batter|top scorer|leading batter|highest scorer)$/i.test(requestedBatter)) {
+          const top = facts.battingTotals as Array<{ batter: string; runs: number }>;
+          if (!top.length) return { answer: 'No batting figures are recorded for this match yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+          return { answer: `${top[0].batter} is the leading batter in the stored match data with ${top[0].runs} run(s).`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        }
+        const playerName = requestedBatter;
         const player = await pool.query<{ batter: string; runs: number; balls_faced: number }>(
           `select batter, coalesce(sum(runs_bat), 0)::int as runs,
                   count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
