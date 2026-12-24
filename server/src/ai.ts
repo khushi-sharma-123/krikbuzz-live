@@ -190,9 +190,10 @@ export async function registerAiRoutes(app: FastifyInstance) {
   const onBall = (ball: BallDTO) => {
     void (async () => {
       try {
-        await enqueueCommentary(ball);
-        // Show an immediate factual line; the queued AI line replaces it later.
+        // Persist and broadcast an immediate factual line before making the job visible
+        // to workers, so a fast AI response can never be overwritten by this fallback.
         await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
+        await enqueueCommentary(ball);
       } catch (error) {
         app.log.error({ err: error, matchId: ball.matchId, seq: ball.seq }, 'could not enqueue ball commentary');
       }
