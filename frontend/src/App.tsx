@@ -259,7 +259,7 @@ function Dashboard({
     }
     loadProviderMatches();
     return () => { cancelled = true; };
-  }, []);
+  }, [isOnline]);
 
   // Subscribe to the selected external match independently from the demo-match socket.
   // Provider updates are snapshots from CricketData, not fabricated ball events.
