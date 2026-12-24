@@ -1006,7 +1006,7 @@ function Dashboard({
               ) : <p className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-slate-400">Innings scores have not been published for this match yet.</p>}
               <div className="mt-5 rounded-2xl border border-emerald-200/15 bg-emerald-950/30 p-4">
                 <div className="flex items-center gap-2"><Activity size={15} className="text-emerald-300" /><p className="text-xs font-bold text-emerald-100">Coverage & data availability</p></div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-300">{selectedProviderMatch.ballByBallEnabled ? 'The provider marks ball-by-ball coverage as available for this match. This view currently displays the verified innings summary; delivery-level details will appear only when the provider endpoint returns them.' : 'Score summary is available for this match, but the provider has not enabled ball-by-ball coverage. Delivery commentary and batter/bowler figures are therefore not shown.'}</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-300">The Free CricketData plan currently supplies verified innings totals for this match. Detailed batting cards, bowling figures and delivery commentary are not available through this account, so Krikbuzz will not estimate or invent them.</p>
               </div>
               <div className="mt-5 flex flex-wrap justify-end gap-2">
                 <button type="button" onClick={() => setSelectedProviderMatch(null)} className="rounded-lg border border-white/15 px-4 py-2.5 text-xs font-bold text-gray-300 hover:bg-white/5">Close details</button>
@@ -1113,7 +1113,7 @@ function Dashboard({
                   );
                 }) : <p className="rounded-xl border border-white/10 p-5 text-sm text-gray-400">The provider has not published innings scores for this match yet.</p>}
               </div>
-              <div className="border-t border-white/10 px-5 py-3 text-xs text-gray-400 sm:px-8">This main scoreboard is showing the match you selected. Open its details for the available scorecard data.</div>
+              <div className="border-t border-white/10 px-5 py-3 text-xs text-gray-400 sm:px-8">This scoreboard and the details panel use the same selected provider match. Only fields returned by the Free API are displayed; unavailable player statistics are never filled with sample values.</div>
             </section>
           ) : (
             <section id="match-centre" className="kb-live-match scroll-mt-24 overflow-hidden rounded-[1.7rem] border border-white/10 bg-gradient-to-br from-[#142b2a] to-[#101a27] shadow-xl">
