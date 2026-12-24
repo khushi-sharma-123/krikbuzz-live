@@ -1052,17 +1052,11 @@ function Dashboard({
           <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#101a27] px-4 py-2">
             <span
               className={`h-2.5 w-2.5 rounded-full ${
-                connection === 'live'
-                  ? 'animate-pulse bg-green-400'
-                  : 'bg-yellow-400'
+                selectedProviderMatch ? 'bg-emerald-400' : connection === 'live' ? 'animate-pulse bg-green-400' : 'bg-yellow-400'
               }`}
             />
             <span className="text-sm font-semibold">
-              {connection === 'live'
-                ? 'LIVE CONNECTION'
-                : connection === 'connecting'
-                  ? 'CONNECTING'
-                  : 'RECONNECTING'}
+              {selectedProviderMatch ? 'EXTERNAL MATCH DATA' : connection === 'live' ? 'LIVE CONNECTION' : connection === 'connecting' ? 'CONNECTING' : 'RECONNECTING'}
             </span>
           </div>
         </section>
