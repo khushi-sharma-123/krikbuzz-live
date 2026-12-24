@@ -76,31 +76,68 @@ export async function settlePredictionForBall(ball: BallDTO): Promise<void> {
     return;
   }
 
-  const actualRuns = inningsBalls
-    .filter((b) => b.over === ball.over)
-    .reduce((sum, b) => sum + b.runs_bat + b.extras, 0);
+  if (score.inningsComplete) {
+    // Settle every remaining prediction when an innings ends. The LEFT JOIN
+    // treats an over that was never bowled as zero runs instead of Pending.
+    await pool.query(
+      `with predicted_over_runs as (
+         select p.id, coalesce(sum(b.runs_bat + b.extras), 0)::int as runs
+         from predictions p
+         left join balls b
+           on b.match_id = p.match_id
+          and b.game = p.game
+          and b.innings = p.innings
+          and b.over = p.over
+         where p.match_id = $1 and p.game = $2 and p.innings = $3
+           and p.points is null
+         group by p.id
+       )
+       update predictions p
+       set points = case
+         when p.bucket = case
+           when r.runs <= 5 then '0-5'
+           when r.runs <= 10 then '6-10'
+           else '11+'
+         end then 10
+         when
+           (p.bucket = '0-5' and r.runs between 6 and 10)
+           or (p.bucket = '6-10' and r.runs <= 5)
+           or (p.bucket = '6-10' and r.runs > 10)
+           or (p.bucket = '11+' and r.runs between 6 and 10)
+         then 3
+         else 0
+       end
+       from predicted_over_runs r
+       where p.id = r.id and p.points is null`,
+      [ball.matchId, ball.game, ball.innings],
+    );
+  } else {
+    const actualRuns = inningsBalls
+      .filter((b) => b.over === ball.over)
+      .reduce((sum, b) => sum + b.runs_bat + b.extras, 0);
 
-  const actualBucket = overBucket(actualRuns);
+    const actualBucket = overBucket(actualRuns);
 
-  await pool.query(
-    `update predictions
-     set points = case
-       when bucket = $5 then 10
-       when
-         (bucket = '0-5' and $5 = '6-10')
-         or (bucket = '6-10' and $5 = '0-5')
-         or (bucket = '6-10' and $5 = '11+')
-         or (bucket = '11+' and $5 = '6-10')
-       then 3
-       else 0
-     end
-     where match_id = $1
-       and game = $2
-       and innings = $3
-       and over = $4
-       and points is null`,
-    [ball.matchId, ball.game, ball.innings, ball.over, actualBucket],
-  );
+    await pool.query(
+      `update predictions
+       set points = case
+         when bucket = $5 then 10
+         when
+           (bucket = '0-5' and $5 = '6-10')
+           or (bucket = '6-10' and $5 = '0-5')
+           or (bucket = '6-10' and $5 = '11+')
+           or (bucket = '11+' and $5 = '6-10')
+         then 3
+         else 0
+       end
+       where match_id = $1
+         and game = $2
+         and innings = $3
+         and over = $4
+         and points is null`,
+      [ball.matchId, ball.game, ball.innings, ball.over, actualBucket],
+    );
+  }
 }
 
 export async function registerPredictionRoutes(
