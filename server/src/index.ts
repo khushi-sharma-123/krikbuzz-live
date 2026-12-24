@@ -18,7 +18,8 @@ if (!jwtSecret || jwtSecret.length < 32) {
   throw new Error('JWT_SECRET must be set in server/.env (at least 32 characters)');
 }
 
-const app = Fastify({ logger: true, trustProxy: true });
+// Only trust forwarded client IP headers when deployment explicitly sits behind a trusted proxy.
+const app = Fastify({ logger: true, trustProxy: process.env.TRUST_PROXY === 'true' });
 
 // Accept an empty body on JSON requests (e.g. POST /simulate with no payload).
 app.removeContentTypeParser('application/json');
