@@ -141,6 +141,14 @@ export async function registerAiRoutes(app: FastifyInstance) {
 
       // Answer questions that can be resolved exactly from stored data without
       // asking the model to guess or spending an AI request.
+      // Future outcomes and exact future scores are not facts in the ball database.
+      // Answer these deterministically so the model cannot invent a forecast.
+      if (/\\b(after|in)\\s+\\d+(?:\\.\\d+)?\\s*overs?\\b|\\b(next|upcoming)\\s+\\d+\\s*overs?\\b|\\b(exact|final|predicted)\\s+(score|total|runs)\\b|\\bwhat\\s+(will|would)\\s+(the\\s+)?(score|total|runs)\\b|\\b(predict|forecast)\\b/.test(question)) {
+        return {
+          answer: 'I cannot give an exact future score. The match data only contains deliveries that have already happened, so any score after 10 overs would be a guess.',
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
       if (/who will win|who is going to win|predict.*winner|winner of this match/.test(question)) {
         return { answer: 'I cannot predict the winner. The match is still being played, and the available ball data cannot establish a future result.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
