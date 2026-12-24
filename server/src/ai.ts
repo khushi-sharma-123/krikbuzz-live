@@ -120,6 +120,33 @@ export async function registerAiRoutes(app: FastifyInstance) {
         [req.params.id, latest.rows[0].game, latest.rows[0].innings],
       ) : { rows: [] };
 
+      // Full-match aggregates are computed in SQL; the recent-delivery window is
+      // retained only for immediate context, never as the source for player totals.
+      const [battingTotals, bowlingTotals, overTotals] = await Promise.all([
+        pool.query<{ batter: string; runs: number; balls_faced: number }>(
+          `select batter, coalesce(sum(runs_bat), 0)::int as runs,
+                  count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
+           from balls where match_id = $1
+           group by batter order by runs desc, batter asc`,
+          [req.params.id],
+        ),
+        pool.query<{ bowler: string; recorded_wickets: number }>(
+          `select bowler, count(*) filter (where wicket)::int as recorded_wickets
+           from balls where match_id = $1
+           group by bowler order by recorded_wickets desc, bowler asc`,
+          [req.params.id],
+        ),
+        pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number }>(
+          `select game, innings, over + 1 as over_number,
+                  coalesce(sum(runs_bat + extras), 0)::int as runs,
+                  count(*) filter (where wicket)::int as wickets
+           from balls where match_id = $1
+           group by game, innings, over
+           order by game, innings, over`,
+          [req.params.id],
+        ),
+      ]);
+
       const score = latest.rows.length ? await pool.query(
         `select coalesce(sum(runs_bat + extras),0)::int as runs,
                 count(*) filter (where wicket)::int as wickets,
@@ -133,6 +160,10 @@ export async function registerAiRoutes(app: FastifyInstance) {
         currentInnings: latest.rows[0]?.innings ?? null,
         currentGame: latest.rows[0]?.game ?? null,
         currentScore: score.rows[0],
+        // Complete match aggregates, not just the latest 18 deliveries.
+        battingTotals: battingTotals.rows,
+        bowlingTotals: bowlingTotals.rows,
+        overTotals: overTotals.rows,
         recentDeliveries: recent.rows.reverse(),
       };
 
@@ -149,6 +180,53 @@ export async function registerAiRoutes(app: FastifyInstance) {
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
+      const batterQuestion = parsed.data.question.match(/how many runs did\\s+(.+?)\\s+(?:score|make|get)\\b/i);
+      if (batterQuestion) {
+        const playerName = batterQuestion[1].trim().replace(/[?.!,]+$/, '');
+        const player = await pool.query<{ batter: string; runs: number; balls_faced: number }>(
+          `select batter, coalesce(sum(runs_bat), 0)::int as runs,
+                  count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
+           from balls where match_id = $1 and lower(trim(batter)) = lower(trim($2))
+           group by batter`,
+          [req.params.id, playerName],
+        );
+        if (!player.rows[0]) {
+          return { answer: `I cannot verify batting figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        }
+        const p = player.rows[0];
+        return { answer: `${p.batter} has scored ${p.runs} run(s) from ${p.balls_faced} ball(s) faced in the recorded match deliveries.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      const bowlerQuestion = parsed.data.question.match(/how many wickets did\\s+(.+?)\\s+(?:take|took|get|claim)\\b/i);
+      if (bowlerQuestion) {
+        const playerName = bowlerQuestion[1].trim().replace(/[?.!,]+$/, '');
+        const player = await pool.query<{ bowler: string; recorded_wickets: number }>(
+          `select bowler, count(*) filter (where wicket)::int as recorded_wickets
+           from balls where match_id = $1 and lower(trim(bowler)) = lower(trim($2))
+           group by bowler`,
+          [req.params.id, playerName],
+        );
+        if (!player.rows[0]) {
+          return { answer: `I cannot verify bowling figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        }
+        const p = player.rows[0];
+        return { answer: `${p.bowler} has ${p.recorded_wickets} recorded wicket event(s) attributed to their deliveries. The stored data does not identify dismissal types, so it cannot confirm the official bowler-credit total.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      if (/top scorer|top run.?scorer|most runs|highest scorer/.test(question)) {
+        const top = facts.battingTotals as Array<{ batter: string; runs: number }>;
+        if (!top.length) return { answer: 'No batting figures are recorded for this match yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        return { answer: `${top[0].batter} is the top scorer in the stored match data with ${top[0].runs} run(s).`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      const overQuestion = parsed.data.question.match(/\\bover\\s+(\\d{1,2})\\b/i);
+      if (overQuestion && /runs|score|expensive|productive/.test(question)) {
+        const overNumber = Number(overQuestion[1]);
+        const matchingOvers = (facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number }>).filter((item) => item.over_number === overNumber);
+        if (!matchingOvers.length) return { answer: `No delivery data is recorded for over ${overNumber}.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        return { answer: matchingOvers.map((item) => `Game ${item.game}, innings ${item.innings}: over ${item.over_number} added ${item.runs} run(s)`).join('; ') + '.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
       if (/who will win|who is going to win|predict.*winner|winner of this match/.test(question)) {
         return { answer: 'I cannot predict the winner. The match is still being played, and the available ball data cannot establish a future result.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
