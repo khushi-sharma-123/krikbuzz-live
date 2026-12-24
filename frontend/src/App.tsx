@@ -866,7 +866,7 @@ function Dashboard({
                         </div>
                         <div className="mt-3 flex items-center justify-between border-t border-white/5 pt-2">
                           <span className="truncate text-[10px] text-gray-500">{item.matchType?.toUpperCase() ?? 'CRICKET'} · {item.date ?? 'Date TBA'}</span>
-                          <span className="shrink-0 text-[10px] font-bold text-emerald-300 group-hover:text-emerald-200">Details ↗</span>
+                          <span className="shrink-0 text-[10px] font-bold text-emerald-300 group-hover:text-emerald-200">{selectedProviderMatch?.id === item.id ? "Selected ✓" : "Select match ↗"}</span>
                         </div>
                       </button>
                     ))}
@@ -1009,6 +1009,44 @@ function Dashboard({
           </section>
         ) : (
           <>
+            {selectedProviderMatch ? (
+            <section id="match-centre" className="kb-live-match scroll-mt-24 overflow-hidden rounded-[1.7rem] border border-emerald-300/30 bg-gradient-to-br from-[#0c2b20] to-[#101a27] shadow-xl">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-8">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Selected provider match</p>
+                  <h2 className="mt-1 text-lg font-black text-white sm:text-xl">{selectedProviderMatch.name}</h2>
+                  <p className="mt-1 text-xs text-gray-400">{[selectedProviderMatch.matchType?.toUpperCase(), selectedProviderMatch.venue, selectedProviderMatch.date].filter(Boolean).join(' · ')}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${selectedProviderMatch.matchEnded ? 'bg-white/10 text-gray-300' : selectedProviderMatch.matchStarted ? 'bg-emerald-300/15 text-emerald-200' : 'bg-amber-300/15 text-amber-200'}`}>{selectedProviderMatch.matchEnded ? 'Completed' : selectedProviderMatch.matchStarted ? 'Live' : 'Upcoming'}</span>
+                  <button type="button" onClick={() => setSelectedProviderMatch(null)} className="rounded-lg border border-emerald-200/20 px-3 py-2 text-xs font-bold text-emerald-100 hover:bg-emerald-300/10">Back to demo match</button>
+                </div>
+              </div>
+              <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-8">
+                {selectedProviderMatch.score.length ? selectedProviderMatch.score.map((innings,index) => {
+                  const overs = Number(innings.o ?? 0);
+                  const legalBalls = Math.floor(overs) * 6 + Math.round((overs - Math.floor(overs)) * 10);
+                  const runRate = legalBalls > 0 ? ((innings.r ?? 0) * 6 / legalBalls).toFixed(2) : '—';
+                  const inningsLabel = innings.inning ?? selectedProviderMatch.teams[index] ?? `Innings ${index + 1}`;
+                  const team = selectedProviderMatch.teamInfo.find(info => inningsLabel.toLowerCase().includes(info.name.toLowerCase())) ?? selectedProviderMatch.teamInfo[index];
+                  return (
+                    <article key={`selected-${selectedProviderMatch.id}-${index}`} className="rounded-2xl border border-emerald-200/15 bg-black/20 p-5">
+                      <div className="flex items-center gap-3">
+                        {team?.img ? <img src={team.img} alt="" className="h-9 w-9 rounded-full bg-white/10 object-contain" /> : <span className="text-3xl">{teamFlag(team?.name ?? inningsLabel)}</span>}
+                        <div><p className="font-bold text-white">{team?.name ?? inningsLabel}</p><p className="text-[10px] uppercase tracking-wider text-emerald-200/60">Innings {index + 1}</p></div>
+                      </div>
+                      <p className="mt-5 text-5xl font-black tabular-nums text-white">{innings.r ?? 0}<span className="text-emerald-300">/{innings.w ?? 0}</span></p>
+                      <div className="mt-4 grid grid-cols-2 gap-3">
+                        <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-gray-400">Overs</p><p className="mt-1 text-lg font-bold text-white">{innings.o ?? 0}</p></div>
+                        <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-gray-400">Run rate</p><p className="mt-1 text-lg font-bold text-emerald-200">{runRate}</p></div>
+                      </div>
+                    </article>
+                  );
+                }) : <p className="rounded-xl border border-white/10 p-5 text-sm text-gray-400">The provider has not published innings scores for this match yet.</p>}
+              </div>
+              <div className="border-t border-white/10 px-5 py-3 text-xs text-gray-400 sm:px-8">This main scoreboard is showing the match you selected. Open its details for the available scorecard data.</div>
+            </section>
+          ) : (
             <section id="match-centre" className="kb-live-match scroll-mt-24 overflow-hidden rounded-[1.7rem] border border-white/10 bg-gradient-to-br from-[#142b2a] to-[#101a27] shadow-xl">
               <div className="flex items-center justify-between border-b border-white/10 px-5 py-4 sm:px-8">
                 <div>
@@ -1126,7 +1164,7 @@ function Dashboard({
                   </p>
                 </div>
               </div>
-            </section>
+            </section>)}
 
             {/* Broadcast insights: compact player cards and animated commentary timeline */}
             <section className="kb-insight-grid grid gap-4 xl:grid-cols-[0.82fr_1.5fr]">
