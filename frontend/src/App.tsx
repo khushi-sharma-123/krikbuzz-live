@@ -392,7 +392,12 @@ function Dashboard({
     lastSpokenSeq.current = ball.seq;
 
     const synthesis = window.speechSynthesis;
-    const text = ball.commentary?.trim() || `${ball.batter} scored ${ball.runs} run(s).`;
+    // Drop queued speech from older deliveries so audio stays in sync with the live feed.
+    synthesis.cancel();
+    const text = ball.commentary?.trim()
+      || (ball.wicket
+        ? `Wicket! ${ball.bowler} gets ${ball.batter} out.`
+        : `${ball.batter} scored ${ball.runs} run(s).`);
     if (!text) return;
 
     const utterance = new SpeechSynthesisUtterance(text);
