@@ -55,8 +55,8 @@ async function saveAndBroadcastCommentary(ball: BallDTO, commentary: string): Pr
 async function createCommentary(ball: BallDTO): Promise<void> {
   const now = Date.now();
   // Groq free tiers have request-per-minute limits. Keep a conservative
-  // per-process interval and use factual local commentary between AI calls.
-  if (now < commentaryCooldownUntil || now - lastCommentaryAiCallAt < 10000) {
+  // per-process 60-second interval so chat moderation and Ask Match have more of the shared free-tier quota; use factual local commentary between AI calls.
+  if (now < commentaryCooldownUntil || now - lastCommentaryAiCallAt < 60000) {
     try {
       await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
     } catch (error) {
