@@ -28,6 +28,48 @@ async function groq(prompt: string, maxTokens = 120): Promise<string> {
   return answer.slice(0, 1200);
 }
 
+
+async function gemini(prompt: string, maxTokens = 300): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured');
+  const model = process.env.GEMINI_AI_MODEL ?? 'gemini-3.8-flash';
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`Gemini returned HTTP ${response.status}`);
+  const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  const answer = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('').trim();
+  if (!answer) throw new Error('Gemini returned an empty answer');
+  return answer.slice(0, 1200);
+}
+
+// Use Groq first and Gemini as a server-side backup. Both providers receive
+// only the verified match facts assembled by the route.
+async function answerWithAi(prompt: string, maxTokens = 300): Promise<string> {
+  const errors: string[] = [];
+  if (process.env.GROQ_API_KEY) {
+    try {
+      return await groq(prompt, maxTokens);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      return await gemini(prompt, maxTokens);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  throw new Error(errors.length ? errors.join('; ') : 'No AI provider API key is configured');
+}
+
 let lastCommentaryAiCallAt = 0;
 let commentaryCooldownUntil = 0;
 
@@ -251,7 +293,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
       }
 
       try {
-        const answer = await groq(
+        const answer = await answerWithAi(
           `Answer this fan's question using only the match facts below. If the facts do not contain the answer, say you cannot verify it from the available match data. Do not use outside cricket knowledge to guess.\nQuestion: ${parsed.data.question}\nMatch facts: ${JSON.stringify(facts)}`,
           300,
         );
@@ -362,7 +404,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
 
       let summary = `${battingTeam} have scored ${facts.score} in ${overs} overs. ${topBatters[0] ? `${topBatters[0].batter} leads the scoring with ${topBatters[0].runs} runs. ` : ''}${wickets.length ? `${score.wickets} wicket(s) have fallen.` : 'The innings remains wicketless.'}`;
       try {
-        summary = await groq(
+        summary = await answerWithAi(
           `Write a concise 2-sentence innings recap using only these stored match facts. Do not infer momentum, intent, partnerships, match result, or any missing details. Do not add facts or names absent from the data. Match facts: ${JSON.stringify(facts)}`,
           130,
         );
