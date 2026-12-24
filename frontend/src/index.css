@@ -1551,3 +1551,89 @@ body {
 .broadcast-app .kb-commentary-panel [class*="border-sky-"] {
   border-color: rgba(110,231,183,.18) !important;
 }
+
+
+/* ===== ONE CONTINUOUS DASHBOARD LANGUAGE: TOP TO BOTTOM ===== */
+/* Every primary dashboard panel shares the same forest-glass surface.
+   Individual sections may have their own accent, but not a different base colour. */
+.broadcast-app main > section:not(#match-centre),
+.broadcast-app main > div > section,
+.broadcast-app main > div > div > section,
+.broadcast-app .kb-provider-section,
+.broadcast-app .kb-feature-section,
+.broadcast-app .kb-player-panel,
+.broadcast-app .kb-commentary-panel {
+  background:
+    radial-gradient(ellipse at 92% 0%, rgba(52,211,153,.095), transparent 42%),
+    linear-gradient(145deg, rgba(8,36,24,.97) 0%, rgba(5,25,17,.98) 58%, rgba(7,31,21,.97) 100%) !important;
+  border-color: rgba(110,231,183,.19) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(236,253,245,.045),
+    0 18px 48px rgba(0,0,0,.19);
+}
+.broadcast-app main > section:not(#match-centre)::before,
+.broadcast-app main > div > section::before,
+.broadcast-app main > div > div > section::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, rgba(167,243,208,.025), transparent 38%, rgba(34,197,94,.025));
+  opacity: .9;
+}
+.broadcast-app main > section:not(#match-centre),
+.broadcast-app main > div > section,
+.broadcast-app main > div > div > section {
+  position: relative;
+  isolation: isolate;
+}
+.broadcast-app main > section:not(#match-centre) > *,
+.broadcast-app main > div > section > *,
+.broadcast-app main > div > div > section > * {
+  position: relative;
+  z-index: 1;
+}
+/* Nested information tiles use the same tint, with a slightly raised glass layer. */
+.broadcast-app .kb-feature-section .rounded-xl,
+.broadcast-app main > div > section .rounded-xl,
+.broadcast-app main > div > div > section .rounded-xl {
+  border-color: rgba(110,231,183,.13);
+}
+.broadcast-app .kb-feature-section [class*="bg-[#101a27"],
+.broadcast-app .kb-feature-section [class*="bg-white/5"],
+.broadcast-app main > div > section [class*="bg-white/5"],
+.broadcast-app main > div > div > section [class*="bg-white/5"] {
+  background-color: rgba(12,48,32,.48) !important;
+}
+/* Keep status colours semantic (wickets red, boundaries mint), while removing
+   the unrelated blue/navy split between the upper and lower dashboard. */
+.broadcast-app .kb-feature-section [class*="text-sky-"],
+.broadcast-app main > div > section [class*="text-sky-"] {
+  color: #a7f3d0 !important;
+}
+.broadcast-app .kb-feature-section [class*="border-sky-"],
+.broadcast-app main > div > section [class*="border-sky-"] {
+  border-color: rgba(110,231,183,.2) !important;
+}
+.broadcast-app .kb-feature-section [class*="bg-sky-300"],
+.broadcast-app main > div > section [class*="bg-sky-300"] {
+  background: rgba(52,211,153,.14) !important;
+  color: #d1fae5 !important;
+}
+/* Smooth section entrance gives the whole page a coherent, restrained motion rhythm. */
+@media (prefers-reduced-motion: no-preference) {
+  .broadcast-app main > section:not(#match-centre),
+  .broadcast-app main > div > section,
+  .broadcast-app main > div > div > section {
+    animation: kb-section-arrive .55s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .broadcast-app main > section:not(#match-centre):nth-of-type(2n),
+  .broadcast-app main > div > section:nth-child(2n) {
+    animation-delay: .06s;
+  }
+}
+@keyframes kb-section-arrive {
+  from { opacity: .78; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
