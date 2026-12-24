@@ -1235,6 +1235,15 @@ function Dashboard({
               </div>
             </section>)}
 
+            {!selectedProviderMatch && (
+              <section className="rounded-2xl border border-emerald-200/15 bg-emerald-950/25 p-5">
+                <p className="text-xs font-black uppercase tracking-widest text-emerald-300">External match data</p>
+                <p className="mt-2 text-sm leading-relaxed text-gray-300">The selected match is sourced from CricketData. Demo simulator commentary, predictions, chat and AI answers are paused here so information from the India vs Australia demo cannot be mistaken for this provider match.</p>
+              </section>
+            )}
+
+            {!selectedProviderMatch && (
+              <>
             {/* Broadcast insights: compact player cards and animated commentary timeline */}
             <section className="kb-insight-grid grid gap-4 xl:grid-cols-[0.82fr_1.5fr]">
               <div className="kb-player-panel relative overflow-hidden rounded-2xl border border-emerald-300/15 bg-gradient-to-br from-[#102b2b] via-[#101d2a] to-[#0b1723] p-5 sm:p-6">
@@ -1666,6 +1675,8 @@ function Dashboard({
               {chatError && <p role="alert" className="mt-3 text-sm text-red-300">{chatError}</p>}
               <p className="mt-2 text-[11px] text-gray-500">Be respectful. Each fan can send up to 5 messages every 10 seconds.</p>
             </section>
+              </>
+            )}
           </>
         )}
 
