@@ -1334,7 +1334,7 @@ function Dashboard({
             </section>
 
             <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-              <section className="kb-match-details kb-current-over rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+              <section className="kb-match-details kb-live-panel kb-current-over rounded-2xl p-5 sm:p-6">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-bold">Current Over</h3>
                   <span className="text-sm text-gray-400">
@@ -1375,7 +1375,7 @@ function Dashboard({
                 </div>
               </section>
 
-              <section className="kb-match-details kb-ball-feed rounded-2xl border border-white/10 bg-[#101a27] p-5 sm:p-6">
+              <section className="kb-match-details kb-live-panel kb-ball-feed rounded-2xl p-5 sm:p-6">
                 <div className="flex items-center justify-between">
                   <h3 className="text-lg font-bold">Ball-by-Ball Feed</h3>
                   <span className="text-xs text-gray-400">
