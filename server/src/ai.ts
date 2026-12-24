@@ -126,24 +126,24 @@ export async function registerAiRoutes(app: FastifyInstance) {
         pool.query<{ batter: string; runs: number; balls_faced: number }>(
           `select batter, coalesce(sum(runs_bat), 0)::int as runs,
                   count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
-           from balls where match_id = $1
+           from balls where match_id = $1 and game = $2
            group by batter order by runs desc, batter asc`,
-          [req.params.id],
+          [req.params.id, latest.rows[0]?.game ?? 1],
         ),
         pool.query<{ bowler: string; recorded_wickets: number }>(
           `select bowler, count(*) filter (where wicket)::int as recorded_wickets
-           from balls where match_id = $1
+           from balls where match_id = $1 and game = $2
            group by bowler order by recorded_wickets desc, bowler asc`,
-          [req.params.id],
+          [req.params.id, latest.rows[0]?.game ?? 1],
         ),
         pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number }>(
           `select game, innings, over + 1 as over_number,
                   coalesce(sum(runs_bat + extras), 0)::int as runs,
                   count(*) filter (where wicket)::int as wickets
-           from balls where match_id = $1
+           from balls where match_id = $1 and game = $2 and innings = $3
            group by game, innings, over
            order by game, innings, over`,
-          [req.params.id],
+          [req.params.id, latest.rows[0]?.game ?? 1, latest.rows[0]?.innings ?? 1],
         ),
       ]);
 
@@ -186,9 +186,9 @@ export async function registerAiRoutes(app: FastifyInstance) {
         const player = await pool.query<{ batter: string; runs: number; balls_faced: number }>(
           `select batter, coalesce(sum(runs_bat), 0)::int as runs,
                   count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
-           from balls where match_id = $1 and lower(trim(batter)) = lower(trim($2))
+           from balls where match_id = $1 and game = $2 and lower(trim(batter)) = lower(trim($3))
            group by batter`,
-          [req.params.id, playerName],
+          [req.params.id, facts.currentGame ?? 1, playerName],
         );
         if (!player.rows[0]) {
           return { answer: `I cannot verify batting figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
@@ -202,7 +202,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
         const playerName = bowlerQuestion[1].trim().replace(/[?.!,]+$/, '');
         const player = await pool.query<{ bowler: string; recorded_wickets: number }>(
           `select bowler, count(*) filter (where wicket)::int as recorded_wickets
-           from balls where match_id = $1 and lower(trim(bowler)) = lower(trim($2))
+           from balls where match_id = $1 and game = $2 and lower(trim(bowler)) = lower(trim($3))
            group by bowler`,
           [req.params.id, playerName],
         );
@@ -219,12 +219,14 @@ export async function registerAiRoutes(app: FastifyInstance) {
         return { answer: `${top[0].batter} is the top scorer in the stored match data with ${top[0].runs} run(s).`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
 
+      const asksLastOver = /\blast over\b/.test(question);
       const overQuestion = parsed.data.question.match(/\bover\s+(\d{1,2})\b/i);
-      if (overQuestion && /runs|score|expensive|productive/.test(question)) {
-        const overNumber = Number(overQuestion[1]);
-        const matchingOvers = (facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number }>).filter((item) => item.over_number === overNumber);
-        if (!matchingOvers.length) return { answer: `No delivery data is recorded for over ${overNumber}.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
-        return { answer: matchingOvers.map((item) => `Game ${item.game}, innings ${item.innings}: over ${item.over_number} added ${item.runs} run(s)`).join('; ') + '.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      if ((overQuestion || asksLastOver) && /runs|score|expensive|productive/.test(question)) {
+        const overNumber = asksLastOver ? latestDelivery?.over_number : Number(overQuestion?.[1]);
+        if (overNumber === undefined) return { answer: 'No delivery is recorded for this innings yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        const matchingOver = (facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number }>).find((item) => item.over_number === overNumber);
+        if (!matchingOver) return { answer: `No delivery data is recorded for over ${overNumber} in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        return { answer: `Over ${matchingOver.over_number} added ${matchingOver.runs} run(s) in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
 
       if (/who will win|who is going to win|predict.*winner|winner of this match/.test(question)) {
