@@ -124,9 +124,10 @@ export async function registerPredictionRoutes(
       const matchId = req.params.id;
       const userId = req.user.sub;
 
-      const client = await pool.connect();
+      let client: Awaited<ReturnType<typeof pool.connect>> | null = null;
 
       try {
+        client = await pool.connect();
         await client.query('BEGIN');
 
         // Shared with the simulator: prevents a ball starting while
@@ -255,7 +256,7 @@ export async function registerPredictionRoutes(
           prediction: inserted.rows[0],
         });
       } catch (error) {
-        await client.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => undefined);
 
         const dbError = error as { code?: string };
 
@@ -272,7 +273,7 @@ export async function registerPredictionRoutes(
           error: 'prediction_failed',
         });
       } finally {
-        client.release();
+        client?.release();
       }
     },
   );
