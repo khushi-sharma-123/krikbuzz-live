@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { pool } from './db.js';
 import { requireAdmin } from './auth.js';
@@ -45,7 +46,7 @@ export async function registerManualScoringRoutes(app: FastifyInstance, sim: Sim
 
       const matchId = req.params.id;
       const input = parsed.data;
-      let client: Awaited<ReturnType<typeof pool.connect>> | null = null;
+      let client: PoolClient | undefined;
       let committedBall: ReturnType<typeof toBallDTO> | null = null;
 
       try {
