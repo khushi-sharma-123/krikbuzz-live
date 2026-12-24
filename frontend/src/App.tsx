@@ -1015,6 +1015,7 @@ function Dashboard({
           </div>
         )}
         <TeamsDirectory />
+        {!selectedProviderMatch && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/20 bg-[#101a27] p-4 sm:p-5">
           <div className="flex items-start gap-3">
             <div className="rounded-xl bg-amber-300/10 p-3 text-amber-300"><Radio size={20} /></div>
@@ -1030,6 +1031,7 @@ function Dashboard({
             {pushBusy ? 'Please wait...' : pushEnabled ? 'Turn off alerts' : 'Enable wicket alerts'}
           </button>
         </section>
+        )}
         <section className="kb-dashboard-heading flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="mb-3 flex items-center gap-2 text-emerald-300/80">
