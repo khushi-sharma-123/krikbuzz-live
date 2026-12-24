@@ -12,7 +12,7 @@ type ModerationResult = { allowed: boolean; reason?: string };
 
 function deterministicThreatCheck(text: string): ModerationResult | null {
   const normalized = text.toLowerCase().replace(/[’]/g, "'");
-  const explicitThreat = /\\b(i am|i'm|we are|we're|going to|gonna|will)\\b.{0,45}\\b(kill|attack|hurt|beat up|stab|shoot|bomb|assault)\\b|\\b(kill|attack|hurt|beat up|stab|shoot|bomb|assault)\\b.{0,45}\\b(you|him|her|them|umpire|player|fan|person)\\b/.test(normalized);
+  const explicitThreat = /\b(i am|i'm|we are|we're|going to|gonna|will)\b.{0,45}\b(kill|attack|hurt|beat up|stab|shoot|bomb|assault)\b|\b(kill|attack|hurt|beat up|stab|shoot|bomb|assault)\b.{0,45}\b(you|him|her|them|umpire|player|fan|person)\b/.test(normalized);
   if (explicitThreat) {
     return { allowed: false, reason: 'Threats or encouragement of violence are not allowed in fan chat.' };
   }
