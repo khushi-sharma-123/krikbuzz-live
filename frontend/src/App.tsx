@@ -57,6 +57,30 @@ function teamFlag(team: string): string {
   return flags[value] ?? '🏏';
 }
 
+function formatProviderOvers(value?: number): string {
+  if (value === undefined || !Number.isFinite(value) || value < 0) return '—';
+  const wholeOvers = Math.floor(value);
+  const balls = Math.round((value - wholeOvers) * 10);
+  if (balls > 5) return '—';
+  return `${wholeOvers}.${balls}`;
+}
+
+function providerInningsLabel(innings: { inning?: string }, match: { teams: string[] }, index: number): string {
+  const sourceLabel = innings.inning?.trim();
+  if (!sourceLabel) return `Innings ${index + 1}`;
+  const matchingTeam = match.teams.find((team) => sourceLabel.toLocaleLowerCase().includes(team.toLocaleLowerCase()));
+  return matchingTeam ?? sourceLabel;
+}
+
+function providerRunRate(runs?: number, overs?: number): string {
+  if (runs === undefined || !Number.isFinite(runs) || overs === undefined) return '—';
+  const formattedOvers = formatProviderOvers(overs);
+  if (formattedOvers === '—') return '—';
+  const [whole, balls] = formattedOvers.split('.').map(Number);
+  const legalBalls = whole * 6 + balls;
+  return legalBalls > 0 ? (runs * 6 / legalBalls).toFixed(2) : '—';
+}
+
 type ProviderMatch = {
   id: string;
   name: string;
@@ -910,8 +934,8 @@ function Dashboard({
                         <div className="mt-3 space-y-1.5">
                           {item.score.slice(0,2).map((innings,index) => (
                             <div key={`${item.id}-${index}`} className="flex items-center justify-between gap-2 text-[11px]">
-                              <span className="truncate text-gray-400">{innings.inning ?? item.teams[index] ?? `Innings ${index+1}`}</span>
-                              <strong className="shrink-0 tabular-nums text-white">{innings.r ?? 0}/{innings.w ?? 0} <span className="font-normal text-gray-500">({innings.o ?? 0} ov)</span></strong>
+                              <span className="truncate text-gray-400">{providerInningsLabel(innings, item, index)}</span>
+                              <strong className="shrink-0 tabular-nums text-white">{innings.r ?? '—'}/{innings.w ?? '—'} <span className="font-normal text-gray-500">({formatProviderOvers(innings.o)} ov)</span></strong>
                             </div>
                           ))}
                         </div>
@@ -956,13 +980,9 @@ function Dashboard({
               {selectedProviderMatch.score.length ? (
                 <div className="mt-3 grid gap-3 sm:grid-cols-2">
                   {selectedProviderMatch.score.map((innings,index) => {
-                    const overs = Number(innings.o ?? 0);
-                    const completedOvers = Math.floor(overs);
-                    const ballsInOver = Math.round((overs - completedOvers) * 10);
-                    const legalBalls = completedOvers * 6 + ballsInOver;
-                    const runRate = legalBalls > 0 ? ((innings.r ?? 0) * 6 / legalBalls).toFixed(2) : '—';
-                    const inningsLabel = innings.inning ?? selectedProviderMatch.teams[index] ?? `Innings ${index+1}`;
-                    const team = selectedProviderMatch.teamInfo.find(info => inningsLabel.toLowerCase().includes(info.name.toLowerCase())) ?? selectedProviderMatch.teamInfo[index];
+                    const inningsLabel = providerInningsLabel(innings, selectedProviderMatch, index);
+                    const team = selectedProviderMatch.teamInfo.find(info => inningsLabel.toLowerCase().includes(info.name.toLowerCase()));
+                    const runRate = providerRunRate(innings.r, innings.o);
                     return (
                       <article key={`${selectedProviderMatch.id}-detail-${index}`} className="overflow-hidden rounded-2xl border border-emerald-100/15 bg-gradient-to-br from-[#102b20] to-[#0a1c16]">
                         <div className="flex items-center gap-3 border-b border-emerald-100/10 px-4 py-3">
@@ -973,9 +993,9 @@ function Dashboard({
                           </div>
                         </div>
                         <div className="p-4">
-                          <p className="text-3xl font-black tabular-nums tracking-tight text-white">{innings.r ?? 0}<span className="text-emerald-300">/{innings.w ?? 0}</span></p>
+                          <p className="text-3xl font-black tabular-nums tracking-tight text-white">{innings.r ?? '—'}<span className="text-emerald-300">/{innings.w ?? '—'}</span></p>
                           <div className="mt-3 grid grid-cols-2 gap-2">
-                            <div className="rounded-lg bg-black/20 p-2.5"><p className="text-[10px] text-slate-400">Overs</p><p className="mt-1 text-sm font-bold text-slate-100">{innings.o ?? 0}</p></div>
+                            <div className="rounded-lg bg-black/20 p-2.5"><p className="text-[10px] text-slate-400">Overs</p><p className="mt-1 text-sm font-bold text-slate-100">{formatProviderOvers(innings.o)}</p></div>
                             <div className="rounded-lg bg-black/20 p-2.5"><p className="text-[10px] text-slate-400">Run rate</p><p className="mt-1 text-sm font-bold text-emerald-200">{runRate}</p></div>
                           </div>
                         </div>
@@ -1075,20 +1095,18 @@ function Dashboard({
               </div>
               <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-8">
                 {selectedProviderMatch.score.length ? selectedProviderMatch.score.map((innings,index) => {
-                  const overs = Number(innings.o ?? 0);
-                  const legalBalls = Math.floor(overs) * 6 + Math.round((overs - Math.floor(overs)) * 10);
-                  const runRate = legalBalls > 0 ? ((innings.r ?? 0) * 6 / legalBalls).toFixed(2) : '—';
-                  const inningsLabel = innings.inning ?? selectedProviderMatch.teams[index] ?? `Innings ${index + 1}`;
-                  const team = selectedProviderMatch.teamInfo.find(info => inningsLabel.toLowerCase().includes(info.name.toLowerCase())) ?? selectedProviderMatch.teamInfo[index];
+                  const inningsLabel = providerInningsLabel(innings, selectedProviderMatch, index);
+                  const team = selectedProviderMatch.teamInfo.find(info => inningsLabel.toLowerCase().includes(info.name.toLowerCase()));
+                  const runRate = providerRunRate(innings.r, innings.o);
                   return (
                     <article key={`selected-${selectedProviderMatch.id}-${index}`} className="rounded-2xl border border-emerald-200/15 bg-black/20 p-5">
                       <div className="flex items-center gap-3">
                         {team?.img ? <img src={team.img} alt="" className="h-9 w-9 rounded-full bg-white/10 object-contain" /> : <span className="text-3xl">{teamFlag(team?.name ?? inningsLabel)}</span>}
                         <div><p className="font-bold text-white">{team?.name ?? inningsLabel}</p><p className="text-[10px] uppercase tracking-wider text-emerald-200/60">Innings {index + 1}</p></div>
                       </div>
-                      <p className="mt-5 text-5xl font-black tabular-nums text-white">{innings.r ?? 0}<span className="text-emerald-300">/{innings.w ?? 0}</span></p>
+                      <p className="mt-5 text-5xl font-black tabular-nums text-white">{innings.r ?? '—'}<span className="text-emerald-300">/{innings.w ?? '—'}</span></p>
                       <div className="mt-4 grid grid-cols-2 gap-3">
-                        <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-gray-400">Overs</p><p className="mt-1 text-lg font-bold text-white">{innings.o ?? 0}</p></div>
+                        <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-gray-400">Overs</p><p className="mt-1 text-lg font-bold text-white">{formatProviderOvers(innings.o)}</p></div>
                         <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-gray-400">Run rate</p><p className="mt-1 text-lg font-bold text-emerald-200">{runRate}</p></div>
                       </div>
                     </article>
