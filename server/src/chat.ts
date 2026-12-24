@@ -38,7 +38,29 @@ async function moderateWithGroq(text: string): Promise<ModerationResult> {
     signal: AbortSignal.timeout(8000),
   });
 
-  if (!response.ok) throw new Error(`Moderation provider returned HTTP ${response.status}`);
+  if (!response.ok) {
+    const rateLimit = {
+      retryAfter: response.headers.get('retry-after'),
+      remainingRequests: response.headers.get('x-ratelimit-remaining-requests'),
+      requestReset: response.headers.get('x-ratelimit-reset-requests'),
+      remainingTokens: response.headers.get('x-ratelimit-remaining-tokens'),
+      tokenReset: response.headers.get('x-ratelimit-reset-tokens'),
+    };
+    let providerMessage = '';
+    try {
+      const errorBody = await response.json() as { error?: { message?: unknown; code?: unknown; type?: unknown } };
+      const error = errorBody.error;
+      if (error && typeof error === 'object') {
+        providerMessage = [error.message, error.code, error.type]
+          .filter((value): value is string => typeof value === 'string')
+          .join(' | ')
+          .slice(0, 240);
+      }
+    } catch {
+      // Do not expose raw provider response bodies in logs.
+    }
+    throw new Error(`Moderation provider returned HTTP ${response.status}; ${JSON.stringify(rateLimit)}; ${providerMessage}`);
+  }
   const payload = await response.json() as {
     choices?: Array<{ message?: { content?: string } }>;
   };
