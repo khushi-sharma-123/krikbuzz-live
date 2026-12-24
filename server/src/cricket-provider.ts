@@ -160,7 +160,7 @@ async function loadCurrentMatches(apiKey: string, force = false): Promise<MatchC
 
     const now = Date.now();
     const result: MatchCache = {
-      matches: (parsed.data.data ?? []).filter(isValidProviderMatch),
+      matches: Array.from(new Map((parsed.data.data ?? []).filter(isValidProviderMatch).map((match) => [match.id, match])).values()),
       info: parsed.data.info,
       cachedAt: new Date(now).toISOString(),
       expiresAt: now + MATCH_CACHE_TTL_MS,
