@@ -45,10 +45,11 @@ export async function registerManualScoringRoutes(app: FastifyInstance, sim: Sim
 
       const matchId = req.params.id;
       const input = parsed.data;
-      const client = await pool.connect();
+      let client: Awaited<ReturnType<typeof pool.connect>> | null = null;
       let committedBall: ReturnType<typeof toBallDTO> | null = null;
 
       try {
+        client = await pool.connect();
         // Stop the demo generator before manual scoring. The database lock below
         // also waits for any simulator delivery already in progress.
         if (matchId === sim.matchId) sim.stop();
@@ -162,11 +163,11 @@ export async function registerManualScoringRoutes(app: FastifyInstance, sim: Sim
         await client.query('COMMIT');
         committedBall = toBallDTO(matchId, inserted.rows[0]);
       } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
+        if (client) await client.query('ROLLBACK').catch(() => undefined);
         req.log.error({ err: error }, 'manual scoring failed');
         return reply.code(500).send({ error: 'score_submission_failed' });
       } finally {
-        client.release();
+        client?.release();
       }
 
       if (committedBall) {
