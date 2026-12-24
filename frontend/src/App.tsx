@@ -236,6 +236,57 @@ function Dashboard({
     return () => { cancelled = true; };
   }, []);
 
+  // Subscribe to the selected external match independently from the demo-match socket.
+  // Provider updates are snapshots from CricketData, not fabricated ball events.
+  useEffect(() => {
+    if (!selectedProviderMatch) return;
+
+    let socket: WebSocket | null = null;
+    let stopped = false;
+    let reconnectTimer: ReturnType<typeof setTimeout>;
+    let reconnectDelay = 1000;
+
+    function connect() {
+      if (stopped) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(`provider:${selectedProviderMatch!.id}`)}`;
+      socket = new WebSocket(url);
+
+      socket.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data) as
+            | { type: 'provider_match'; match: ProviderMatch }
+            | { type: 'provider_match_unavailable'; matchId: string };
+          if (message.type === 'provider_match' && message.match.id === selectedProviderMatch!.id) {
+            setSelectedProviderMatch(message.match);
+            setProviderMatches((previous) => previous.map((item) => item.id === message.match.id ? message.match : item));
+            setProviderCachedAt(new Date().toISOString());
+            setProviderError('');
+          } else if (message.type === 'provider_match_unavailable') {
+            setProviderError('This provider match is no longer available in the current match feed.');
+          }
+        } catch {
+          // Ignore malformed provider messages; the next snapshot can recover the view.
+        }
+      };
+
+      socket.onopen = () => { reconnectDelay = 1000; };
+      socket.onclose = () => {
+        if (stopped) return;
+        reconnectTimer = setTimeout(connect, reconnectDelay);
+        reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+      };
+      socket.onerror = () => socket?.close();
+    }
+
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(reconnectTimer);
+      socket?.close();
+    };
+  }, [selectedProviderMatch?.id]);
+
   useEffect(() => {
     let cancelled = false;
     const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
