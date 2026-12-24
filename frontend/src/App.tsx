@@ -195,6 +195,7 @@ function Dashboard({
 
   const lastSeq = useRef(0);
   const [voiceCommentary, setVoiceCommentary] = useState(false);
+  const lastSpokenSeq = useRef<number | null>(null);
   const [pushConfigured, setPushConfigured] = useState(false);
   const [pushSupported, setPushSupported] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
@@ -387,10 +388,20 @@ function Dashboard({
   useEffect(() => {
     if (!voiceCommentary || !balls[0] || !('speechSynthesis' in window)) return;
     const ball = balls[0];
-    const utterance = new SpeechSynthesisUtterance(ball.commentary ?? `${ball.batter} scored ${ball.runs} run(s).`);
-    utterance.rate = 1.02; utterance.volume = 0.9;
-    window.speechSynthesis.cancel(); window.speechSynthesis.speak(utterance);
-    return () => window.speechSynthesis.cancel();
+    if (lastSpokenSeq.current === ball.seq) return;
+    lastSpokenSeq.current = ball.seq;
+
+    const synthesis = window.speechSynthesis;
+    const text = ball.commentary?.trim() || `${ball.batter} scored ${ball.runs} run(s).`;
+    if (!text) return;
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    utterance.volume = 1;
+    utterance.onerror = (event) => console.warn('Commentary voice playback failed:', event.error);
+    if (synthesis.paused) synthesis.resume();
+    synthesis.speak(utterance);
   }, [voiceCommentary, balls[0]?.seq]);
 
   const loadMatch = useCallback(async (matchId?: string) => {
@@ -1289,7 +1300,7 @@ function Dashboard({
                     <h3 className="mt-1 text-lg font-black text-white">The commentary feed</h3>
                   </div>
                   <div className="flex items-center gap-2">
-                    <button type="button" onClick={() => { if (voiceCommentary) window.speechSynthesis?.cancel(); setVoiceCommentary(v => !v); }} disabled={!('speechSynthesis' in window)} aria-pressed={voiceCommentary} className="flex items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1.5 text-[10px] font-bold uppercase text-sky-200 transition hover:bg-sky-300/20 disabled:opacity-40">{voiceCommentary ? <Volume2 size={13}/> : <VolumeX size={13}/>} {voiceCommentary ? 'Voice on' : 'Voice off'}</button>
+                    <button type="button" onClick={() => { if (voiceCommentary) { window.speechSynthesis?.cancel(); setVoiceCommentary(false); } else { lastSpokenSeq.current = null; setVoiceCommentary(true); } }} disabled={!('speechSynthesis' in window)} aria-pressed={voiceCommentary} className="flex items-center gap-1.5 rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1.5 text-[10px] font-bold uppercase text-sky-200 transition hover:bg-sky-300/20 disabled:opacity-40">{voiceCommentary ? <Volume2 size={13}/> : <VolumeX size={13}/>} {voiceCommentary ? 'Voice on' : 'Voice off'}</button>
                     <span className="hidden items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500 sm:flex"><Clock3 size={13}/> Latest first</span>
                   </div>
                 </div>
