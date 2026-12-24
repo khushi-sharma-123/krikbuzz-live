@@ -48,7 +48,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (url.pathname === '/api/matches' || /^\/api\/matches\/[^/]+\/balls$/.test(url.pathname)) {
+  if (url.pathname === '/api/cricket/matches' || url.pathname === '/api/matches' || /^\/api\/matches\/[^/]+\/balls$/.test(url.pathname)) {
     event.respondWith(networkFirst(request, SCORE_CACHE));
     return;
   }
