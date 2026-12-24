@@ -180,7 +180,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
-      const batterQuestion = parsed.data.question.match(/how many runs did\\s+(.+?)\\s+(?:score|make|get)\\b/i);
+      const batterQuestion = parsed.data.question.match(/how many runs did\s+(.+?)\s+(?:score|make|get)\b/i);
       if (batterQuestion) {
         const playerName = batterQuestion[1].trim().replace(/[?.!,]+$/, '');
         const player = await pool.query<{ batter: string; runs: number; balls_faced: number }>(
@@ -197,7 +197,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
         return { answer: `${p.batter} has scored ${p.runs} run(s) from ${p.balls_faced} ball(s) faced in the recorded match deliveries.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
 
-      const bowlerQuestion = parsed.data.question.match(/how many wickets did\\s+(.+?)\\s+(?:take|took|get|claim)\\b/i);
+      const bowlerQuestion = parsed.data.question.match(/how many wickets did\s+(.+?)\s+(?:take|took|get|claim)\b/i);
       if (bowlerQuestion) {
         const playerName = bowlerQuestion[1].trim().replace(/[?.!,]+$/, '');
         const player = await pool.query<{ bowler: string; recorded_wickets: number }>(
@@ -219,7 +219,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
         return { answer: `${top[0].batter} is the top scorer in the stored match data with ${top[0].runs} run(s).`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
 
-      const overQuestion = parsed.data.question.match(/\\bover\\s+(\\d{1,2})\\b/i);
+      const overQuestion = parsed.data.question.match(/\bover\s+(\d{1,2})\b/i);
       if (overQuestion && /runs|score|expensive|productive/.test(question)) {
         const overNumber = Number(overQuestion[1]);
         const matchingOvers = (facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number }>).filter((item) => item.over_number === overNumber);
