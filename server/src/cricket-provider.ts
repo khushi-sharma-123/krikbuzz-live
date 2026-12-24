@@ -254,6 +254,22 @@ export async function cricketProviderRoutes(app: FastifyInstance) {
     }
 
     try {
+      const providerMatches = await getProviderMatches();
+      const selectedMatch = providerMatches.matches.find((match) => match.id === id.data);
+      if (!selectedMatch) {
+        return reply.code(404).send({ error: 'provider_match_not_found', available: false });
+      }
+      if (!selectedMatch.fantasyEnabled) {
+        return {
+          matchId: id.data,
+          available: false,
+          reason: 'scorecard_coverage_not_enabled_for_match',
+          scorecard: null,
+          cachedAt: providerMatches.cachedAt,
+          message: 'The provider does not list Fantasy Scorecard coverage for this match.',
+        };
+      }
+
       const result = await loadScorecard(id.data);
       return {
         matchId: id.data,
