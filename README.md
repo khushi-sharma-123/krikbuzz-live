@@ -67,9 +67,13 @@ GROQ_API_KEY=your-groq-api-key
 GROQ_MODERATION_MODEL=openai/gpt-oss-120b
 # Optional: separate model for commentary and Ask Match
 GROQ_AI_MODEL=openai/gpt-oss-120b
+# Optional: minimum interval between AI commentary calls (default 10000 ms)
+AI_COMMENTARY_INTERVAL_MS=10000
 # Optional: enable cross-instance live events with a Redis connection URL
 # REDIS_URL=rediss://default:YOUR_PASSWORD@YOUR_REDIS_HOST:6379
 SIM_AUTOSTART=true
+# Enable only behind a trusted reverse proxy; otherwise keep false
+TRUST_PROXY=false
 SIM_OVERS=5
 SIM_BALL_MS=2000
 # Optional: configure browser push notifications (generate with: npx web-push generate-vapid-keys)
@@ -160,12 +164,13 @@ The automated suite covers authentication, push configuration and subscription a
 
 - Configure environment variables in the hosting provider; never upload .env or expose API keys in the frontend.
 - Use managed PostgreSQL and a strong, unique JWT_SECRET of at least 32 characters.
-- For multiple backend instances, configure the same REDIS_URL on every instance to share live ball, chat, and commentary events.
+- For multiple backend instances, configure the same REDIS_URL on every instance to share live ball, chat, and commentary events. Run the demo simulator on one designated instance only (`SIM_AUTOSTART=true`); set `SIM_AUTOSTART=false` on replicas and do not start another simulator through their admin controls. Redis Pub/Sub provides event fan-out, not simulator leader election.
 - Route HTTP /api requests and WebSocket /ws upgrades to the backend. Serve the frontend on the same origin or use a reverse proxy that preserves these paths.
 - Enable HTTPS/WSS in production. Browser push requires HTTPS (localhost is allowed for development) and the VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT environment variables. Generate a key pair with `npx web-push generate-vapid-keys`; keep the private key secret. Users must enable notifications in their browser.
 - Redis Pub/Sub distributes live events but is not a durable message queue. PostgreSQL ball history remains the source for reconnect replay; chat history is read from PostgreSQL.
 - Load-test before making concurrency or availability claims. The automated WebSocket test checks correctness; it does not prove support for 100,000 concurrent connections.
-- Set SIM_AUTOSTART=false when the demo simulator should not start automatically.
+- Set SIM_AUTOSTART=false when the demo simulator should not start automatically. In a multi-instance deployment, enable it on one designated instance only.
+- Keep TRUST_PROXY=false unless requests arrive through a reverse proxy whose forwarded headers are controlled by infrastructure you trust. Set TRUST_PROXY=true only in that deployment topology.
 
 ## Current scope and limitations
 
