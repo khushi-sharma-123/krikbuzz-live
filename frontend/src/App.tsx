@@ -54,7 +54,8 @@ function teamFlag(team: string): string {
     netherlands: '🇳🇱', usa: '🇺🇸', unitedstates: '🇺🇸',
     thailand: '🇹🇭', philippines: '🇵🇭', singapore: '🇸🇬',
   };
-  return flags[value] ?? '🏏';
+  const matchedFlag = Object.entries(flags).find(([country]) => value === country || value.includes(country));
+  return matchedFlag?.[1] ?? '🏏';
 }
 
 function formatProviderOvers(value?: number): string {
