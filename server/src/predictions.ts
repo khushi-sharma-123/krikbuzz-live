@@ -1,5 +1,6 @@
 
 import type { FastifyInstance } from 'fastify';
+import type { PoolClient } from 'pg';
 import type { Simulator } from './simulator.js';
 import { z } from 'zod';
 import { pool } from './db.js';
@@ -124,7 +125,7 @@ export async function registerPredictionRoutes(
       const matchId = req.params.id;
       const userId = req.user.sub;
 
-      let client: Awaited<ReturnType<typeof pool.connect>> | null = null;
+      let client: PoolClient | undefined;
 
       try {
         client = await pool.connect();
