@@ -1235,7 +1235,7 @@ function Dashboard({
               </div>
             </section>)}
 
-            {!selectedProviderMatch && (
+            {selectedProviderMatch && (
               <section className="rounded-2xl border border-emerald-200/15 bg-emerald-950/25 p-5">
                 <p className="text-xs font-black uppercase tracking-widest text-emerald-300">External match data</p>
                 <p className="mt-2 text-sm leading-relaxed text-gray-300">The selected match is sourced from CricketData. Demo simulator commentary, predictions, chat and AI answers are paused here so information from the India vs Australia demo cannot be mistaken for this provider match.</p>
