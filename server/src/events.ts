@@ -9,6 +9,28 @@ import type { ProviderMatchDTO } from './cricket-provider.js';
 export const bus = new EventEmitter();
 bus.setMaxListeners(0);
 
+// Per-instance WebSocket presence. In a multi-instance deployment, the instance
+// that has viewers receives Redis-forwarded balls and can enqueue commentary.
+const matchViewers = new Map<string, number>();
+
+export function addMatchViewer(matchId: string): void {
+  matchViewers.set(matchId, (matchViewers.get(matchId) ?? 0) + 1);
+}
+
+export function removeMatchViewer(matchId: string): void {
+  const remaining = (matchViewers.get(matchId) ?? 0) - 1;
+  if (remaining > 0) matchViewers.set(matchId, remaining);
+  else matchViewers.delete(matchId);
+}
+
+export function hasMatchViewers(matchId: string): boolean {
+  return (matchViewers.get(matchId) ?? 0) > 0;
+}
+
+export function watchedMatchIds(): string[] {
+  return [...matchViewers.keys()];
+}
+
 export type ChatDTO = {
   type: 'chat';
   id: string;
