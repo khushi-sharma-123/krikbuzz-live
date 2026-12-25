@@ -9,8 +9,9 @@ const wsBaseUrl = (process.env.TEST_WS_URL ?? baseUrl.replace(/^http/, 'ws') + '
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function openSocket(url) {
+async function openSocket(url, onCreate) {
   const socket = new WebSocket(url);
+  onCreate?.(socket);
   await Promise.race([
     new Promise((resolve, reject) => {
       socket.addEventListener('open', resolve, { once: true });
@@ -87,9 +88,12 @@ test('WebSocket reconnect replays missed balls in order and fans out to multiple
     assert.deepEqual([first.seq, second.seq, third.seq], [1, 2, 3]);
 
     // Reconnect after seq 1: only the two missed deliveries should be replayed.
-    const reconnect = await openSocket(wsBaseUrl + '?matchId=' + encodeURIComponent(matchId) + '&since=1');
+    let replayPromise;
+    const reconnect = await openSocket(
+      wsBaseUrl + '?matchId=' + encodeURIComponent(matchId) + '&since=1',
+      (socket) => { replayPromise = collectBalls(socket, matchId, 2); },
+    );
     sockets.push(reconnect);
-    const replayPromise = collectBalls(reconnect, matchId, 2);
     const replayed = await replayPromise;
     assert.deepEqual(replayed.map((ball) => ball.seq), [2, 3], 'replay must be ascending and exclude the already processed sequence');
     assert.equal(new Set(replayed.map((ball) => ball.seq)).size, 2, 'replay must not duplicate sequence numbers');
