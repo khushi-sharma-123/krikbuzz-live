@@ -73,7 +73,7 @@ test('50 connected WebSocket clients receive one live ball within one second', a
 
     const connected = await Promise.all(
       Array.from({ length: CLIENT_COUNT }, () =>
-        connectClient(wsBaseUrl + '?matchId=' + encodeURIComponent(matchId) + '&since=0', (socket) => sockets.push(socket)),
+        connectClient(wsBaseUrl + '?matchId=' + encodeURIComponent(matchId), (socket) => sockets.push(socket)),
       ),
     );
     assert.equal(connected.length, CLIENT_COUNT);
@@ -82,6 +82,9 @@ test('50 connected WebSocket clients receive one live ball within one second', a
     // Attach all listeners before publishing the ball so no client can miss the event.
     const startedAt = performance.now();
     const listeners = sockets.map((socket) => waitForBall(socket, matchId, startedAt));
+    // Attach rejection handlers before starting the HTTP request so a slow request
+    // cannot leave timed-out client promises temporarily unhandled.
+    const deliveriesPromise = Promise.all(listeners.map((listener) => listener.first));
     const response = await fetch(baseUrl + '/api/matches/' + encodeURIComponent(matchId) + '/score', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
@@ -92,7 +95,7 @@ test('50 connected WebSocket clients receive one live ball within one second', a
     });
     assert.equal(response.status, 201, 'manual scoring must publish a ball');
     const ball = (await response.json()).ball;
-    const deliveries = await Promise.all(listeners.map((listener) => listener.first));
+    const deliveries = await deliveriesPromise;
 
     const missing = deliveries.filter((item) => item.seq !== ball.seq).length;
     assert.equal(missing, 0, 'all clients must receive the exact published sequence');
