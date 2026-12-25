@@ -7,6 +7,48 @@ import type { BallDTO } from './scoreboard.js';
 
 const askSchema = z.object({ question: z.string().trim().min(3).max(500) });
 
+class AiProviderError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly retryAfterMs?: number,
+  ) {
+    super(message);
+    this.name = 'AiProviderError';
+  }
+}
+
+function retryAfterMilliseconds(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
+}
+
+export function createProviderCooldown(now: () => number = Date.now) {
+  const cooldowns = new Map<string, number>();
+  return {
+    remainingMs(provider: string) {
+      return Math.max(0, (cooldowns.get(provider) ?? 0) - now());
+    },
+    coolDown(provider: string, durationMs: number) {
+      cooldowns.set(provider, now() + Math.max(0, durationMs));
+    },
+    clear(provider: string) {
+      cooldowns.delete(provider);
+    },
+  };
+}
+
+export function commentaryRetryDelaySeconds(attempt: number): number {
+  const safeAttempt = Math.max(1, Math.floor(attempt));
+  return Math.min(15 * 60, 30 * (2 ** Math.min(safeAttempt - 1, 10)));
+}
+
+const providerCooldown = createProviderCooldown();
+const providerRateLimitCounts = new Map<string, number>();
+
 async function groq(prompt: string, maxTokens = 120): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY is not configured');
@@ -21,7 +63,13 @@ async function groq(prompt: string, maxTokens = 120): Promise<string> {
     }),
     signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok) throw new Error(`Groq returned HTTP ${response.status}`);
+  if (!response.ok) {
+    throw new AiProviderError(
+      `Groq returned HTTP ${response.status}`,
+      response.status,
+      retryAfterMilliseconds(response.headers.get('retry-after')),
+    );
+  }
   const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const answer = data.choices?.[0]?.message?.content?.trim();
   if (!answer) throw new Error('Groq returned an empty answer');
@@ -42,29 +90,48 @@ async function gemini(prompt: string, maxTokens = 300): Promise<string> {
     }),
     signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok) throw new Error(`Gemini returned HTTP ${response.status}`);
+  if (!response.ok) {
+    throw new AiProviderError(
+      `Gemini returned HTTP ${response.status}`,
+      response.status,
+      retryAfterMilliseconds(response.headers.get('retry-after')),
+    );
+  }
   const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
   const answer = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('').trim();
   if (!answer) throw new Error('Gemini returned an empty answer');
   return answer.slice(0, 1200);
 }
 
-// Use Gemini first (the verified primary provider) and Groq as a server-side
-// fallback. Both providers receive only verified match facts assembled by the route.
+// Use Gemini first and Groq as fallback. A provider returning 429 is cooled down
+// so every queued ball does not immediately repeat a request against an exhausted quota.
 async function answerWithAi(prompt: string, maxTokens = 300): Promise<string> {
   const errors: string[] = [];
-  if (process.env.GEMINI_API_KEY) {
-    try {
-      return await gemini(prompt, maxTokens);
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
+  const providers: Array<{ name: string; configured: boolean; run: () => Promise<string> }> = [
+    { name: 'Gemini', configured: Boolean(process.env.GEMINI_API_KEY), run: () => gemini(prompt, maxTokens) },
+    { name: 'Groq', configured: Boolean(process.env.GROQ_API_KEY), run: () => groq(prompt, maxTokens) },
+  ];
+
+  for (const provider of providers) {
+    if (!provider.configured) continue;
+    const remaining = providerCooldown.remainingMs(provider.name);
+    if (remaining > 0) {
+      errors.push(`${provider.name} cooling down for ${Math.ceil(remaining / 1000)}s`);
+      continue;
     }
-  }
-  if (process.env.GROQ_API_KEY) {
     try {
-      return await groq(prompt, maxTokens);
+      const answer = await provider.run();
+      providerRateLimitCounts.delete(provider.name);
+      providerCooldown.clear(provider.name);
+      return answer;
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error));
+      if (error instanceof AiProviderError && (error.status === 429 || error.status === 503)) {
+        const count = (providerRateLimitCounts.get(provider.name) ?? 0) + 1;
+        providerRateLimitCounts.set(provider.name, count);
+        const backoff = Math.min(5 * 60_000, 60_000 * (2 ** Math.min(count - 1, 4)));
+        providerCooldown.coolDown(provider.name, Math.max(backoff, error.retryAfterMs ?? 0));
+      }
     }
   }
   throw new Error(errors.length ? errors.join('; ') : 'No AI provider API key is configured');
@@ -160,7 +227,7 @@ async function processCommentaryJob(): Promise<void> {
     await client.query('ROLLBACK').catch(() => undefined);
     if (job) {
       const message = error instanceof Error ? error.message : String(error);
-      const retryDelaySeconds = Math.min(60, Math.max(5, job.attempts * 10));
+      const retryDelaySeconds = commentaryRetryDelaySeconds(job.attempts + 1);
       await pool.query(
         `update commentary_jobs
          set status = 'pending', locked_until = null,
