@@ -9,6 +9,7 @@ import Login from './pages/Login';
 import HomePage from './pages/HomePage';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
+import { applyBallToScoreboard } from './services/liveScore';
 import CricketBall from './CricketBall';
 import TeamsDirectory from './components/TeamsDirectory';
 import { Activity, Radio, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
@@ -101,6 +102,7 @@ type Ball = {
   type: 'ball';
   matchId: string;
   seq: number;
+  game: number;
   innings: number;
   over: number;
   ballInOver: number;
@@ -108,6 +110,7 @@ type Ball = {
   bowler: string;
   runs: number;
   label: string;
+  isLegal: boolean;
   wicket: boolean;
   commentary: string | null;
   ts: string;
@@ -541,10 +544,11 @@ function Dashboard({
 
           lastSeq.current = ball.seq;
           setBalls((previous) => [ball, ...previous].slice(0, 50));
-
-          loadMatch(match!.id).catch(() => {
-            setError('Score refresh failed. Waiting for the next update.');
-          });
+          setMatch((previous) => previous ? {
+            ...previous,
+            battingTeam: ball.innings % 2 === 1 ? previous.teamA : previous.teamB,
+            score: applyBallToScoreboard(previous.score, ball),
+          } : previous);
         } catch {
           // Ignore malformed WebSocket messages.
         }
@@ -570,7 +574,7 @@ function Dashboard({
       clearTimeout(reconnectTimer);
       socket?.close();
     };
-  }, [match?.id, loadMatch]);
+  }, [match?.id]);
 
   // Determine the next over for which a prediction can be made.
   // When the second innings ends, the simulator has already advanced to a
