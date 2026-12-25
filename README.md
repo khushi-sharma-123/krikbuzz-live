@@ -25,7 +25,7 @@ A full-stack live cricket match centre with real-time ball updates, fan predicti
 - Backend: Node.js, TypeScript, Fastify, WebSockets.
 - Database: PostgreSQL using pg and SQL schema setup.
 - Live event distribution: in-process event bus, with optional Redis Pub/Sub for multi-instance fan-out.
-- AI: Groq API.
+- AI: Google Gemini for Ask Match and generated commentary, with Groq fallback; Groq also handles chat moderation.
 - Validation and tests: Zod and Node.js built-in test runner.
 
 ## Repository layout
@@ -41,7 +41,8 @@ krikbuzz-live/
 - Node.js 20 or newer (use a current LTS release).
 - npm.
 - PostgreSQL database.
-- Groq API key for AI moderation, commentary, and Ask Match.
+- Groq API key for chat moderation and AI fallback.
+- Gemini API key for primary Ask Match and AI commentary responses.
 - Redis is optional for local single-instance development and required for shared live-event fan-out across multiple backend instances.
 
 ## Local setup
@@ -65,14 +66,15 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=replace-with-a-strong-admin-password
 GROQ_API_KEY=your-groq-api-key
 GROQ_MODERATION_MODEL=openai/gpt-oss-120b
-# Optional: separate model for commentary and Ask Match
+# Groq is used for chat moderation and as the AI fallback
 GROQ_AI_MODEL=openai/gpt-oss-120b
-# Optional: minimum interval between AI-generated ball commentary calls (default 10000 ms)
-AI_COMMENTARY_INTERVAL_MS=10000
+GEMINI_API_KEY=your-gemini-api-key
+# Gemini is tried first for Ask Match and generated commentary
+GEMINI_AI_MODEL=gemini-3.5-flash-lite
 # Optional: enable cross-instance live events with a Redis connection URL
 # REDIS_URL=rediss://default:YOUR_PASSWORD@YOUR_REDIS_HOST:6379
 SIM_AUTOSTART=true
-# Optional: set true only when deployed behind a trusted reverse proxy
+# Enable only behind a trusted reverse proxy; otherwise keep false
 TRUST_PROXY=false
 SIM_OVERS=5
 SIM_BALL_MS=2000
@@ -158,13 +160,23 @@ From server/:
 npm test
 ~~~
 
-The automated suite covers authentication, push configuration and subscription authorization, admin-only scoring and simulation authorization, match and ball replay APIs, prediction validation and leaderboard, chat validation/history, grounded Ask Match behavior, and ordered WebSocket delivery/reconnect replay.
+The automated suite covers authentication, push configuration and subscription authorization, admin-only scoring and simulation authorization, match and ball replay APIs, cricket scoring and extras validation, prediction validation and leaderboard, chat validation/history/rate limiting/moderation parsing, and grounded Ask Match refusal cases. WebSocket delivery and reconnect replay are checked by the separate integration commands below.
+
+For live WebSocket integration checks (backend running, PostgreSQL configured, and admin credentials in `server/.env`):
+
+~~~bash
+npm run test:websocket
+npm run test:websocket:load
+npm run test:predictions
+~~~
+
+The first command verifies reconnect replay and two-client fan-out. The second connects 50 clients and reports delivery count, p95/max latency measured from the server's broadcast start to client receipt, and duplicate deliveries. The prediction command pauses the demo simulator, creates a temporary match, checks simultaneous duplicate submissions, concurrent submissions by different fans, and rejection after an over starts, then cleans up and restarts the simulator. These integration checks require the backend running and `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` configured in `server/.env`. Run `npm run test:redis` separately to verify cross-instance Redis fan-out.
 
 ## Deployment notes
 
 - Configure environment variables in the hosting provider; never upload .env or expose API keys in the frontend.
 - Use managed PostgreSQL and a strong, unique JWT_SECRET of at least 32 characters.
-- For multiple backend instances, configure the same REDIS_URL on every instance to share live ball, chat, and commentary events. Run the demo simulator on only one designated instance (`SIM_AUTOSTART=true`); set `SIM_AUTOSTART=false` on replicas and do not start a second simulator through their admin controls. Redis Pub/Sub provides event fan-out, not simulator leader election.
+- For multiple backend instances, configure the same REDIS_URL on every instance to share live ball, chat, and commentary events. Run the demo simulator on one designated instance only (`SIM_AUTOSTART=true`); set `SIM_AUTOSTART=false` on replicas and do not start another simulator through their admin controls. Redis Pub/Sub provides event fan-out, not simulator leader election.
 - Route HTTP /api requests and WebSocket /ws upgrades to the backend. Serve the frontend on the same origin or use a reverse proxy that preserves these paths.
 - Enable HTTPS/WSS in production. Browser push requires HTTPS (localhost is allowed for development) and the VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT environment variables. Generate a key pair with `npx web-push generate-vapid-keys`; keep the private key secret. Users must enable notifications in their browser.
 - Redis Pub/Sub distributes live events but is not a durable message queue. PostgreSQL ball history remains the source for reconnect replay; chat history is read from PostgreSQL.

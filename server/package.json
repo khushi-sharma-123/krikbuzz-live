@@ -7,7 +7,12 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "node --import tsx --test test/*.test.mjs",
+    "test:redis": "node redis-multi-instance-test.mjs",
+    "test:websocket": "node websocket-reliability-test.mjs",
+    "test:websocket:load": "node websocket-load-test.mjs",
+    "test:predictions": "node prediction-concurrency-test.mjs"
   },
   "keywords": [],
   "author": "",
@@ -21,11 +26,14 @@
     "dotenv": "^18.0.10",
     "fastify": "^5.12.10",
     "pg": "^8.23.1",
+    "web-push": "^3.6.7",
+    "redis": "^5.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }

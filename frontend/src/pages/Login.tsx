@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { login } from '../services/auth';
 
@@ -14,15 +13,13 @@ function Login({ onLogin, onSignup }: LoginProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
-
     if (!email.trim() || !password) {
       setError('Please enter your email and password.');
       return;
     }
-
     try {
       setLoading(true);
       await login(email.trim(), password);
@@ -35,102 +32,42 @@ function Login({ onLogin, onSignup }: LoginProps) {
   }
 
   return (
-    <div className="min-h-screen bg-[#080d16] text-white flex items-center justify-center px-4 py-10">
-
-      <div className="w-full max-w-md">
-
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-black tracking-tight">
-            <span className="text-green-400">KRiK</span>BUZZ
-            <span className="text-sm text-gray-400 ml-2">LIVE</span>
-          </h1>
-          <p className="text-gray-400 mt-3">
-            Every ball. Every moment. Every prediction.
-          </p>
-        </div>
-
-        <div className="bg-[#101a27] border border-white/10 rounded-2xl p-7 shadow-2xl">
-
-          <h2 className="text-2xl font-bold">Welcome back!</h2>
-          <p className="text-gray-400 text-sm mt-2 mb-7">
-            Sign in to follow your favourite matches.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-
-            <div>
-              <label className="block text-sm mb-2 text-gray-300">
-                Email address
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
-                className="w-full bg-[#080d16] border border-white/10 rounded-xl px-4 py-3 outline-none focus:border-green-400"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm mb-2 text-gray-300">
-                Password
-              </label>
-
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  autoComplete="current-password"
-                  className="w-full bg-[#080d16] border border-white/10 rounded-xl px-4 py-3 pr-20 outline-none focus:border-green-400"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-3 text-xs text-green-400"
-                >
-                  {showPassword ? 'Hide' : 'Show'}
-                </button>
+    <main className="auth-screen">
+      <div className="auth-layout">
+        <section className="auth-visual" aria-label="Krikbuzz Live introduction">
+          <a href="/" className="auth-brand" aria-label="Back to Krikbuzz Live homepage"><span>KRiK</span>BUZZ LIVE <span className="ml-2 text-xs font-semibold tracking-normal text-emerald-100/50">← Home</span></a>
+          <div className="auth-visual-copy">
+            <span className="auth-eyebrow"><span className="live-dot" /> The game, closer than ever</span>
+            <h1>Feel every ball. Own every moment.</h1>
+            <p>Live cricket action, smart match insights and a community that lives for the game.</p>
+          </div>
+        </section>
+        <section className="auth-form-panel">
+          <div className="auth-form-inner">
+            <span className="auth-eyebrow">Welcome back</span>
+            <h2 className="mt-3">Sign in to the action</h2>
+            <p className="auth-subtitle">Your match centre is waiting. Pick up where the game left off.</p>
+            <form onSubmit={handleSubmit} className="space-y-5">
+              <div>
+                <label htmlFor="login-email">Email address</label>
+                <input id="login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required />
               </div>
-            </div>
-
-            {error && (
-              <p role="alert" className="text-sm text-red-400">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-green-500 py-3 font-bold text-black hover:bg-green-400 disabled:opacity-50 transition"
-            >
-              {loading ? 'Signing in...' : 'Sign In'}
-            </button>
-
-          </form>
-
-          <p className="text-center text-sm text-gray-400 mt-7">
-            Don't have an account?{' '}
-            <button
-              onClick={onSignup}
-              className="text-green-400 font-semibold hover:underline"
-            >
-              Create account
-            </button>
-          </p>
-
-        </div>
-
-        <p className="text-center text-xs text-gray-600 mt-6">
-          © 2026 Krikbuzz Live. All rights reserved.
-        </p>
-
+              <div>
+                <label htmlFor="login-password">Password</label>
+                <div className="relative">
+                  <input id="login-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" autoComplete="current-password" required />
+                  <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-bold text-emerald-300 hover:bg-white/5" aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? 'Hide' : 'Show'}</button>
+                </div>
+              </div>
+              {error && <p role="alert" className="auth-error">{error}</p>}
+              <button type="submit" disabled={loading} className="auth-primary disabled:cursor-wait disabled:opacity-60">{loading ? 'Signing you in…' : 'Sign in'}</button>
+            </form>
+            <p className="auth-switch">New to Krikbuzz? <button type="button" onClick={onSignup}>Create your account</button></p>
+            <p className="mt-8 text-center text-[11px] text-slate-600">© 2026 Krikbuzz Live · Built for cricket fans</p>
+          </div>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
 

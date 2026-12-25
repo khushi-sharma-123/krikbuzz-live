@@ -9,13 +9,17 @@ import { matchRoutes } from './matches.js';
 import { Simulator } from './simulator.js';
 import websocket from '@fastify/websocket';
 import { wsHub } from './ws.js';
+import { initRedisEvents } from './events.js';
+import { pushRoutes } from './push.js';
+import { cricketProviderRoutes } from './cricket-provider.js';
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret || jwtSecret.length < 32) {
   throw new Error('JWT_SECRET must be set in server/.env (at least 32 characters)');
 }
 
-const app = Fastify({ logger: true, trustProxy: true });
+// Only trust forwarded client IP headers when deployment explicitly sits behind a trusted proxy.
+const app = Fastify({ logger: true, trustProxy: process.env.TRUST_PROXY === 'true' ? (_address, hop) => hop < 1 : false });
 
 // Accept an empty body on JSON requests (e.g. POST /simulate with no payload).
 app.removeContentTypeParser('application/json');
@@ -43,10 +47,15 @@ app.addHook('onClose', async () => sim.stop());
 
 app.get('/api/health', async () => ({ status: 'ok' }));
 await app.register(authRoutes);
+await app.register(pushRoutes);
+await app.register(cricketProviderRoutes);
 await app.register(async (instance) => matchRoutes(instance, sim));
 
 await app.register(websocket, { options: { maxPayload: 1024 } });
 await app.register(wsHub);
+
+// Connect Redis after the WebSocket hub has subscribed to the local event bus.
+await initRedisEvents(app);
 
 const port = Number(process.env.PORT ?? 3000);
 await app.listen({ port, host: '0.0.0.0' });

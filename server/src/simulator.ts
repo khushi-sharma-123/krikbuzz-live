@@ -1,10 +1,12 @@
 import type { FastifyBaseLogger } from 'fastify';
+import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { SIM_BALL_MS, SIM_OVERS } from './config.js';
 import { MatchEngine } from './engine.js';
 import { BALL_COLUMNS, toBallDTO, type BallRow } from './scoreboard.js';
 import { emitBall } from './events.js';
 import { settlePredictionForBall } from './predictions.js';
+import { notifyWicket } from './push.js';
 
 /**
  * Drives the always-live demo match: stores one ball every SIM_BALL_MS,
@@ -73,9 +75,10 @@ private async tick(): Promise<void> {
 
   this.busy = true;
 
-  const client = await pool.connect();
+  let client: PoolClient | undefined;
 
   try {
+    client = await pool.connect();
     await client.query('BEGIN');
 
     // Same lock used by prediction submissions.
@@ -119,6 +122,7 @@ private async tick(): Promise<void> {
 
     // Publish immediately; prediction scoring runs independently.
     emitBall(ball);
+    if (ball.wicket) void notifyWicket(ball).catch((err) => this.log.error({ err }, 'wicket notification failed'));
 
     void settlePredictionForBall(ball).catch((err) => {
       this.log.error({ err }, 'prediction scoring failed');
@@ -128,10 +132,10 @@ private async tick(): Promise<void> {
       this.engine = this.newEngine(this.teams.a, this.teams.b);
     }
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => undefined);
+    if (client) await client.query('ROLLBACK').catch(() => undefined);
     this.log.error({ err }, 'simulator tick failed');
   } finally {
-    client.release();
+    client?.release();
     this.busy = false;
   }
 }

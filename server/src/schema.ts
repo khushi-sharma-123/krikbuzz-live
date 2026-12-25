@@ -40,6 +40,26 @@ create table if not exists balls (
   unique (match_id, seq)
 );
 
+-- Durable asynchronous AI commentary queue. Unique match/sequence prevents
+-- duplicate jobs when Redis broadcasts the same ball to multiple instances.
+create table if not exists commentary_jobs (
+  match_id text not null,
+  seq integer not null,
+  payload jsonb not null,
+  status text not null default 'pending' check (status in ('pending', 'processing', 'completed')),
+  attempts integer not null default 0,
+  available_at timestamptz not null default now(),
+  locked_until timestamptz,
+  last_error text,
+  created_at timestamptz not null default now(),
+  completed_at timestamptz,
+  primary key (match_id, seq),
+  foreign key (match_id, seq) references balls(match_id, seq) on delete cascade
+);
+
+create index if not exists commentary_jobs_pending_idx
+  on commentary_jobs (status, available_at, created_at);
+
 create table if not exists predictions (
   id bigserial primary key,
   user_id uuid not null references users(id),
@@ -51,6 +71,16 @@ create table if not exists predictions (
   points integer,
   created_at timestamptz not null default now()
 );
+
+create table if not exists push_subscriptions (
+  endpoint text primary key,
+  user_id uuid not null references users(id) on delete cascade,
+  match_id text not null references matches(id) on delete cascade,
+  subscription jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_match_idx on push_subscriptions (match_id);
 
 create table if not exists chat_messages (
   id bigserial primary key,

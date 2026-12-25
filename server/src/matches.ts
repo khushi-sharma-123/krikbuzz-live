@@ -1,4 +1,7 @@
 import { registerPredictionRoutes } from './predictions.js';
+import { registerManualScoringRoutes } from './manual-scoring.js';
+import { registerChatRoutes } from './chat.js';
+import { registerAiRoutes } from './ai.js';
 import type { FastifyInstance } from 'fastify';
 
 import { z } from 'zod';
@@ -58,7 +61,7 @@ function matchSummary(m: MatchRow, score: Scoreboard) {
 
 const ballsQuery = z.object({
   since: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(5000).default(2000),
+  limit: z.coerce.number().int().min(1).max(100000).default(100000),
 });
 
 const simulateBody = z.object({
@@ -128,4 +131,7 @@ export async function matchRoutes(app: FastifyInstance, sim: Simulator) {
   );
     // Register prediction and leaderboard endpoints.
   await registerPredictionRoutes(app, sim);
+  await registerManualScoringRoutes(app, sim);
+  await registerChatRoutes(app);
+  await registerAiRoutes(app);
 }

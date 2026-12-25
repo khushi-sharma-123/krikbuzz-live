@@ -27,6 +27,16 @@ function publicUser(u: UserRow) {
   return { id: u.id, email: u.email, name: u.name, role: u.role };
 }
 
+// Stable rate-limit key for authenticated routes. Invalid or absent tokens fall back to IP.
+export async function userRateLimitKey(req: FastifyRequest): Promise<string> {
+  try {
+    await req.jwtVerify();
+    return `user:${req.user.sub}`;
+  } catch {
+    return `ip:${req.ip}`;
+  }
+}
+
 // Use as preHandler on routes that need a logged-in user.
 export async function authenticate(req: FastifyRequest, reply: FastifyReply) {
   try {

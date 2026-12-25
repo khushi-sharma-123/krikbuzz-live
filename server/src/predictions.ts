@@ -1,5 +1,6 @@
 
 import type { FastifyInstance } from 'fastify';
+import type { PoolClient } from 'pg';
 import type { Simulator } from './simulator.js';
 import { z } from 'zod';
 import { pool } from './db.js';
@@ -75,31 +76,68 @@ export async function settlePredictionForBall(ball: BallDTO): Promise<void> {
     return;
   }
 
-  const actualRuns = inningsBalls
-    .filter((b) => b.over === ball.over)
-    .reduce((sum, b) => sum + b.runs_bat + b.extras, 0);
+  if (score.inningsComplete) {
+    // Settle every remaining prediction when an innings ends. The LEFT JOIN
+    // treats an over that was never bowled as zero runs instead of Pending.
+    await pool.query(
+      `with predicted_over_runs as (
+         select p.id, coalesce(sum(b.runs_bat + b.extras), 0)::int as runs
+         from predictions p
+         left join balls b
+           on b.match_id = p.match_id
+          and b.game = p.game
+          and b.innings = p.innings
+          and b.over = p.over
+         where p.match_id = $1 and p.game = $2 and p.innings = $3
+           and p.points is null
+         group by p.id
+       )
+       update predictions p
+       set points = case
+         when p.bucket = case
+           when r.runs <= 5 then '0-5'
+           when r.runs <= 10 then '6-10'
+           else '11+'
+         end then 10
+         when
+           (p.bucket = '0-5' and r.runs between 6 and 10)
+           or (p.bucket = '6-10' and r.runs <= 5)
+           or (p.bucket = '6-10' and r.runs > 10)
+           or (p.bucket = '11+' and r.runs between 6 and 10)
+         then 3
+         else 0
+       end
+       from predicted_over_runs r
+       where p.id = r.id and p.points is null`,
+      [ball.matchId, ball.game, ball.innings],
+    );
+  } else {
+    const actualRuns = inningsBalls
+      .filter((b) => b.over === ball.over)
+      .reduce((sum, b) => sum + b.runs_bat + b.extras, 0);
 
-  const actualBucket = overBucket(actualRuns);
+    const actualBucket = overBucket(actualRuns);
 
-  await pool.query(
-    `update predictions
-     set points = case
-       when bucket = $5 then 10
-       when
-         (bucket = '0-5' and $5 = '6-10')
-         or (bucket = '6-10' and $5 = '0-5')
-         or (bucket = '6-10' and $5 = '11+')
-         or (bucket = '11+' and $5 = '6-10')
-       then 3
-       else 0
-     end
-     where match_id = $1
-       and game = $2
-       and innings = $3
-       and over = $4
-       and points is null`,
-    [ball.matchId, ball.game, ball.innings, ball.over, actualBucket],
-  );
+    await pool.query(
+      `update predictions
+       set points = case
+         when bucket = $5 then 10
+         when
+           (bucket = '0-5' and $5 = '6-10')
+           or (bucket = '6-10' and $5 = '0-5')
+           or (bucket = '6-10' and $5 = '11+')
+           or (bucket = '11+' and $5 = '6-10')
+         then 3
+         else 0
+       end
+       where match_id = $1
+         and game = $2
+         and innings = $3
+         and over = $4
+         and points is null`,
+      [ball.matchId, ball.game, ball.innings, ball.over, actualBucket],
+    );
+  }
 }
 
 export async function registerPredictionRoutes(
@@ -124,9 +162,10 @@ export async function registerPredictionRoutes(
       const matchId = req.params.id;
       const userId = req.user.sub;
 
-      const client = await pool.connect();
+      let client: PoolClient | undefined;
 
       try {
+        client = await pool.connect();
         await client.query('BEGIN');
 
         // Shared with the simulator: prevents a ball starting while
@@ -156,7 +195,11 @@ export async function registerPredictionRoutes(
         );
 
         const latest = latestResult.rows[0];
-        const game = Math.max(sim.currentGame(), latest?.game ?? 1);
+        // The simulator only drives its own demo match. Other matches keep their
+        // game number from their own ball history (or start at game 1).
+        const game = matchId === sim.matchId
+          ? Math.max(sim.currentGame(), latest?.game ?? 1)
+          : (latest?.game ?? 1);
 
         let activeInnings = 1;
         let expectedOver = 0;
@@ -213,19 +256,8 @@ export async function registerPredictionRoutes(
           return reply.code(409).send({ error: 'no_active_over' });
         }
 
-        if (innings !== activeInnings || over !== expectedOver) {
-          await client.query('ROLLBACK');
-          return reply.code(409).send({
-            error: 'prediction_not_open',
-            message: 'Predictions are only accepted for the next over.',
-            expected: {
-              innings: activeInnings,
-              over: expectedOver,
-            },
-          });
-        }
-
-        // Extra safety check: the requested over must not have started.
+        // Check the requested over first so a prediction for an already-started
+        // over receives the precise lock error, even if the next open over moved on.
         const started = await client.query(
           `select 1 from balls
            where match_id = $1 and game = $2
@@ -238,6 +270,18 @@ export async function registerPredictionRoutes(
           await client.query('ROLLBACK');
           return reply.code(409).send({
             error: 'over_already_started',
+          });
+        }
+
+        if (innings !== activeInnings || over !== expectedOver) {
+          await client.query('ROLLBACK');
+          return reply.code(409).send({
+            error: 'prediction_not_open',
+            message: 'Predictions are only accepted for the next over.',
+            expected: {
+              innings: activeInnings,
+              over: expectedOver,
+            },
           });
         }
 
@@ -255,7 +299,7 @@ export async function registerPredictionRoutes(
           prediction: inserted.rows[0],
         });
       } catch (error) {
-        await client.query('ROLLBACK');
+        if (client) await client.query('ROLLBACK').catch(() => undefined);
 
         const dbError = error as { code?: string };
 
@@ -272,7 +316,7 @@ export async function registerPredictionRoutes(
           error: 'prediction_failed',
         });
       } finally {
-        client.release();
+        client?.release();
       }
     },
   );
@@ -321,6 +365,38 @@ export async function registerPredictionRoutes(
       return {
         prediction: result.rows[0] ?? null,
       };
+    },
+  );
+
+  // Recent prediction history for the logged-in fan, including settled outcomes.
+  app.get<{ Params: { id: string } }>(
+    '/api/matches/:id/predictions/me/history',
+    { preHandler: authenticate },
+    async (req) => {
+      const result = await pool.query(
+        `select
+           p.id, p.game, p.innings, p.over, p.bucket, p.points, p.created_at,
+           case when p.points is null then null
+             else coalesce(sum(b.runs_bat + b.extras), 0)::int
+           end as actual_runs,
+           case when p.points is null then null
+             when coalesce(sum(b.runs_bat + b.extras), 0) <= 5 then '0-5'
+             when coalesce(sum(b.runs_bat + b.extras), 0) <= 10 then '6-10'
+             else '11+'
+           end as actual_bucket
+         from predictions p
+         left join balls b
+           on b.match_id = p.match_id
+          and b.game = p.game
+          and b.innings = p.innings
+          and b.over = p.over
+         where p.user_id = $1 and p.match_id = $2
+         group by p.id
+         order by p.game desc, p.innings desc, p.over desc
+         limit 20`,
+        [req.user.sub, req.params.id],
+      );
+      return { predictions: result.rows };
     },
   );
 

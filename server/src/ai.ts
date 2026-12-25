@@ -1,11 +1,61 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { PoolClient } from 'pg';
 import { pool } from './db.js';
+import { SIM_OVERS } from './config.js';
 import { authenticate, userRateLimitKey } from './auth.js';
-import { bus, emitCommentary, type CommentaryDTO } from './events.js';
+import {
+  bus,
+  emitCommentary,
+  hasMatchViewers,
+  watchedMatchIds,
+  type CommentaryDTO,
+} from './events.js';
 import type { BallDTO } from './scoreboard.js';
 
 const askSchema = z.object({ question: z.string().trim().min(3).max(500) });
+
+class AiProviderError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly retryAfterMs?: number,
+  ) {
+    super(message);
+    this.name = 'AiProviderError';
+  }
+}
+
+function retryAfterMilliseconds(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
+}
+
+export function createProviderCooldown(now: () => number = Date.now) {
+  const cooldowns = new Map<string, number>();
+  return {
+    remainingMs(provider: string) {
+      return Math.max(0, (cooldowns.get(provider) ?? 0) - now());
+    },
+    coolDown(provider: string, durationMs: number) {
+      cooldowns.set(provider, now() + Math.max(0, durationMs));
+    },
+    clear(provider: string) {
+      cooldowns.delete(provider);
+    },
+  };
+}
+
+export function commentaryRetryDelaySeconds(attempt: number): number {
+  const safeAttempt = Math.max(1, Math.floor(attempt));
+  return Math.min(15 * 60, 30 * (2 ** Math.min(safeAttempt - 1, 10)));
+}
+
+const providerCooldown = createProviderCooldown();
+const providerRateLimitCounts = new Map<string, number>();
 
 async function groq(prompt: string, maxTokens = 120): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
@@ -21,18 +71,79 @@ async function groq(prompt: string, maxTokens = 120): Promise<string> {
     }),
     signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok) throw new Error(`Groq returned HTTP ${response.status}`);
+  if (!response.ok) {
+    throw new AiProviderError(
+      `Groq returned HTTP ${response.status}`,
+      response.status,
+      retryAfterMilliseconds(response.headers.get('retry-after')),
+    );
+  }
   const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
   const answer = data.choices?.[0]?.message?.content?.trim();
   if (!answer) throw new Error('Groq returned an empty answer');
   return answer.slice(0, 1200);
 }
 
-// Leave quota for moderation and Ask Match while generating AI commentary regularly.
-// Override per deployment when the provider has a different request budget.
-const COMMENTARY_AI_INTERVAL_MS = Math.max(1000, Number(process.env.AI_COMMENTARY_INTERVAL_MS ?? 10000) || 10000);
-let lastCommentaryAiCallAt = 0;
-let commentaryCooldownUntil = 0;
+
+async function gemini(prompt: string, maxTokens = 300): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured');
+  const model = process.env.GEMINI_AI_MODEL ?? 'gemini-3.8-flash';
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': apiKey, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: maxTokens },
+    }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) {
+    throw new AiProviderError(
+      `Gemini returned HTTP ${response.status}`,
+      response.status,
+      retryAfterMilliseconds(response.headers.get('retry-after')),
+    );
+  }
+  const data = await response.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  const answer = data.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('').trim();
+  if (!answer) throw new Error('Gemini returned an empty answer');
+  return answer.slice(0, 1200);
+}
+
+// Use Gemini first and Groq as fallback. A provider returning 429 is cooled down
+// so every queued ball does not immediately repeat a request against an exhausted quota.
+async function answerWithAi(prompt: string, maxTokens = 300): Promise<string> {
+  const errors: string[] = [];
+  const providers: Array<{ name: string; configured: boolean; run: () => Promise<string> }> = [
+    { name: 'Gemini', configured: Boolean(process.env.GEMINI_API_KEY), run: () => gemini(prompt, maxTokens) },
+    { name: 'Groq', configured: Boolean(process.env.GROQ_API_KEY), run: () => groq(prompt, maxTokens) },
+  ];
+
+  for (const provider of providers) {
+    if (!provider.configured) continue;
+    const remaining = providerCooldown.remainingMs(provider.name);
+    if (remaining > 0) {
+      errors.push(`${provider.name} cooling down for ${Math.ceil(remaining / 1000)}s`);
+      continue;
+    }
+    try {
+      const answer = await provider.run();
+      providerRateLimitCounts.delete(provider.name);
+      providerCooldown.clear(provider.name);
+      return answer;
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : String(error));
+      if (error instanceof AiProviderError && (error.status === 429 || error.status === 503)) {
+        const count = (providerRateLimitCounts.get(provider.name) ?? 0) + 1;
+        providerRateLimitCounts.set(provider.name, count);
+        const backoff = Math.min(5 * 60_000, 60_000 * (2 ** Math.min(count - 1, 4)));
+        providerCooldown.coolDown(provider.name, Math.max(backoff, error.retryAfterMs ?? 0));
+      }
+    }
+  }
+  throw new Error(errors.length ? errors.join('; ') : 'No AI provider API key is configured');
+}
 
 function fallbackCommentary(ball: BallDTO): string {
   const player = ball.batter || 'The batter';
@@ -49,57 +160,144 @@ function fallbackCommentary(ball: BallDTO): string {
 
 async function saveAndBroadcastCommentary(ball: BallDTO, commentary: string): Promise<void> {
   const result = await pool.query(
-    'update balls set commentary = $1 where match_id = $2 and seq = $3 returning seq',
+    'update balls set commentary = $1 where match_id = $2 and seq = $3 and commentary is null returning seq',
     [commentary, ball.matchId, ball.seq],
   );
   if (result.rowCount) emitCommentary({ type: 'commentary', matchId: ball.matchId, seq: ball.seq, commentary });
 }
 
-async function createCommentary(ball: BallDTO): Promise<void> {
-  const now = Date.now();
-  // Keep AI commentary to a configurable interval so the shared provider quota
-  // remains available for moderation and Ask Match; use factual local commentary between calls.
-  if (now < commentaryCooldownUntil || now - lastCommentaryAiCallAt < COMMENTARY_AI_INTERVAL_MS) {
-    try {
-      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
-    } catch (error) {
-      console.error('Fallback commentary could not be saved', error);
-    }
-    return;
-  }
+async function enqueueCommentary(ball: BallDTO): Promise<void> {
+  await pool.query(
+    `insert into commentary_jobs (match_id, seq, payload)
+     values ($1, $2, $3::jsonb)
+     on conflict (match_id, seq) do nothing`,
+    [ball.matchId, ball.seq, JSON.stringify(ball)],
+  );
+}
 
-  lastCommentaryAiCallAt = now;
+function commentaryPrompt(ball: BallDTO): string {
+  return `Write one lively, factual cricket commentary line in no more than 25 words for this delivery. Use only the supplied facts. Do not invent field placements, intent, pressure, partnerships or match situation. Return only the commentary line. Delivery facts: ${JSON.stringify({
+    innings: ball.innings, over: ball.over + 1, ball: ball.ballInOver,
+    batter: ball.batter, bowler: ball.bowler, runs: ball.runs,
+    runsBat: ball.runsBat, extras: ball.extras, extraType: ball.extraType,
+    wicket: ball.wicket, legal: ball.isLegal, result: ball.label,
+  })}`;
+}
+
+type CommentaryJob = { match_id: string; seq: number; payload: BallDTO; attempts: number };
+
+async function processCommentaryJob(): Promise<void> {
+  const activeMatches = watchedMatchIds();
+  if (!activeMatches.length) return;
+
+  let client: PoolClient | undefined;
+  let job: CommentaryJob | undefined;
   try {
-    const prompt = `Write one lively, factual cricket commentary line (maximum 25 words) for this delivery. Use only these facts; do not invent field placements or match situation. Return only the line. Data: ${JSON.stringify({
-      innings: ball.innings, over: ball.over + 1, ball: ball.ballInOver,
-      batter: ball.batter, bowler: ball.bowler, runs: ball.runs,
-      runsBat: ball.runsBat, extras: ball.extras, extraType: ball.extraType,
-      wicket: ball.wicket, legal: ball.isLegal, result: ball.label,
-    })}`;
-    const commentary = await groq(prompt, 70);
-    await saveAndBroadcastCommentary(ball, commentary);
+    // Connection acquisition must be inside the worker's error boundary.
+    // A transient database outage should delay this job, not crash the server.
+    client = await pool.connect();
+    await client.query('BEGIN');
+    // Discard never-started jobs after the viewer has gone; retries remain eligible.
+    await client.query(
+      `update commentary_jobs
+       set status = 'completed', completed_at = now(),
+           last_error = 'Skipped: no viewers before commentary generation'
+       where status = 'pending' and attempts = 0
+         and created_at < now() - interval '30 seconds'`,
+    );
+    const claimed = await client.query<CommentaryJob>(
+      `select match_id, seq, payload, attempts
+       from commentary_jobs
+       where match_id = any($1::text[])
+         and ((status = 'pending' and available_at <= now())
+           or (status = 'processing' and locked_until < now()))
+         and (attempts > 0 or created_at >= now() - interval '30 seconds')
+       order by created_at
+       limit 1
+       for update skip locked`,
+      [activeMatches],
+    );
+    if (!claimed.rows.length) {
+      await client.query('COMMIT');
+      return;
+    }
+    job = claimed.rows[0];
+    await client.query(
+      `update commentary_jobs
+       set status = 'processing', attempts = attempts + 1,
+           locked_until = now() + interval '60 seconds'
+       where match_id = $1 and seq = $2`,
+      [job.match_id, job.seq],
+    );
+    await client.query('COMMIT');
+
+    const generated = await answerWithAi(commentaryPrompt(job.payload), 70);
+    const commentary = generated.trim().split(/\s+/).slice(0, 25).join(' ');
+    if (!commentary) throw new Error('AI provider returned empty commentary');
+
+    await client.query('BEGIN');
+    await client.query(
+      'update balls set commentary = $1 where match_id = $2 and seq = $3',
+      [commentary, job.match_id, job.seq],
+    );
+    await client.query(
+      `update commentary_jobs
+       set status = 'completed', locked_until = null, last_error = null, completed_at = now()
+       where match_id = $1 and seq = $2`,
+      [job.match_id, job.seq],
+    );
+    await client.query('COMMIT');
+    emitCommentary({ type: 'commentary', matchId: job.match_id, seq: job.seq, commentary });
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (message.includes('HTTP 429')) {
-      // Back off for one minute after provider rate limiting.
-      commentaryCooldownUntil = Date.now() + 60000;
-      console.warn('Groq commentary rate limit reached; using factual local commentary for the next minute.');
+    if (client) await client.query('ROLLBACK').catch(() => undefined);
+    if (job) {
+      const message = error instanceof Error ? error.message : String(error);
+      const retryDelaySeconds = commentaryRetryDelaySeconds(job.attempts + 1);
+      await pool.query(
+        `update commentary_jobs
+         set status = 'pending', locked_until = null,
+             available_at = now() + ($3 * interval '1 second'), last_error = $4
+         where match_id = $1 and seq = $2`,
+        [job.match_id, job.seq, retryDelaySeconds, message.slice(0, 500)],
+      ).catch((saveError) => console.error('Could not reschedule AI commentary job', saveError));
+      console.warn('AI commentary generation failed; job queued for retry.', message);
     } else {
-      console.warn('AI commentary unavailable; using factual local commentary.', message);
-      commentaryCooldownUntil = Date.now() + 15000;
+      console.error('Could not claim AI commentary job', error);
     }
-    try {
-      await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
-    } catch (saveError) {
-      console.error('Fallback commentary could not be saved', saveError);
-    }
+  } finally {
+    client?.release();
   }
 }
 
+
 export async function registerAiRoutes(app: FastifyInstance) {
-  const onBall = (ball: BallDTO) => { void createCommentary(ball); };
+  let workerBusy = false;
+  const worker = setInterval(() => {
+    if (workerBusy) return;
+    workerBusy = true;
+    void processCommentaryJob().finally(() => { workerBusy = false; });
+  }, 500);
+  worker.unref();
+
+  const onBall = (ball: BallDTO) => {
+    void (async () => {
+      try {
+        // Persist and broadcast an immediate factual line before making the job visible
+        // to workers, so a fast AI response can never be overwritten by this fallback.
+        await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
+        // AI commentary is generated only while this match has active viewers.
+        // The factual line remains persisted and available even without AI usage.
+        if (hasMatchViewers(ball.matchId)) await enqueueCommentary(ball);
+      } catch (error) {
+        app.log.error({ err: error, matchId: ball.matchId, seq: ball.seq }, 'could not enqueue ball commentary');
+      }
+    })();
+  };
   bus.on('ball', onBall);
-  app.addHook('onClose', async () => { bus.off('ball', onBall); });
+  app.addHook('onClose', async () => {
+    clearInterval(worker);
+    bus.off('ball', onBall);
+  });
 
   app.post<{ Params: { id: string } }>(
     '/api/matches/:id/ask',
@@ -129,24 +327,25 @@ export async function registerAiRoutes(app: FastifyInstance) {
         pool.query<{ batter: string; runs: number; balls_faced: number }>(
           `select batter, coalesce(sum(runs_bat), 0)::int as runs,
                   count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
-           from balls where match_id = $1
+           from balls where match_id = $1 and game = $2
            group by batter order by runs desc, batter asc`,
-          [req.params.id],
+          [req.params.id, latest.rows[0]?.game ?? 1],
         ),
         pool.query<{ bowler: string; recorded_wickets: number }>(
           `select bowler, count(*) filter (where wicket)::int as recorded_wickets
-           from balls where match_id = $1
+           from balls where match_id = $1 and game = $2
            group by bowler order by recorded_wickets desc, bowler asc`,
-          [req.params.id],
+          [req.params.id, latest.rows[0]?.game ?? 1],
         ),
-        pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number }>(
+        pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number; legal_balls: number }>(
           `select game, innings, over + 1 as over_number,
                   coalesce(sum(runs_bat + extras), 0)::int as runs,
-                  count(*) filter (where wicket)::int as wickets
-           from balls where match_id = $1
+                  count(*) filter (where wicket)::int as wickets,
+                  count(*) filter (where is_legal)::int as legal_balls
+           from balls where match_id = $1 and game = $2 and innings = $3
            group by game, innings, over
            order by game, innings, over`,
-          [req.params.id],
+          [req.params.id, latest.rows[0]?.game ?? 1, latest.rows[0]?.innings ?? 1],
         ),
       ]);
 
@@ -158,12 +357,27 @@ export async function registerAiRoutes(app: FastifyInstance) {
         [req.params.id, latest.rows[0].game, latest.rows[0].innings],
       ) : { rows: [{ runs: 0, wickets: 0, legal_balls: 0 }] };
 
+      let chaseTargetReached = false;
+      if (latest.rows[0]?.innings === 2) {
+        const firstInningsScore = await pool.query<{ runs: number }>(
+          `select coalesce(sum(runs_bat + extras), 0)::int as runs
+           from balls where match_id = $1 and game = $2 and innings = 1`,
+          [req.params.id, latest.rows[0].game],
+        );
+        chaseTargetReached = Number(score.rows[0].runs) >= Number(firstInningsScore.rows[0]?.runs ?? 0) + 1;
+      }
+      const currentInningsComplete =
+        Number(score.rows[0].legal_balls) >= SIM_OVERS * 6 ||
+        Number(score.rows[0].wickets) >= 10 ||
+        chaseTargetReached;
+
       const facts = {
         match: matchResult.rows[0],
         currentInnings: latest.rows[0]?.innings ?? null,
         currentGame: latest.rows[0]?.game ?? null,
         currentScore: score.rows[0],
-        // Complete match aggregates, not just the latest 18 deliveries.
+        currentInningsComplete,
+        // Current-game aggregates, not just the latest 18 deliveries.
         battingTotals: battingTotals.rows,
         bowlingTotals: bowlingTotals.rows,
         overTotals: overTotals.rows,
@@ -171,7 +385,15 @@ export async function registerAiRoutes(app: FastifyInstance) {
       };
 
       const question = parsed.data.question.toLowerCase();
-      const latestDelivery = recent.rows[0] as { batter?: string; bowler?: string; runs_bat?: number; extras?: number; wicket?: boolean; over_number?: number; ball_in_over?: number } | undefined;
+      const latestDelivery = recent.rows[recent.rows.length - 1] as { batter?: string; bowler?: string; runs_bat?: number; extras?: number; wicket?: boolean; over_number?: number; ball_in_over?: number } | undefined;
+
+      if (/\b(who is playing|which teams? (?:are )?playing|who is playing in this match|which sides? (?:are )?playing|teams? playing)\b/.test(question)) {
+        const { team_a: teamA, team_b: teamB } = matchResult.rows[0];
+        return {
+          answer: `${teamA} and ${teamB} are playing in this match.`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
 
       // Answer questions that can be resolved exactly from stored data without
       // asking the model to guess or spending an AI request.
@@ -185,13 +407,19 @@ export async function registerAiRoutes(app: FastifyInstance) {
       }
       const batterQuestion = parsed.data.question.match(/how many runs did\s+(.+?)\s+(?:score|make|get)\b/i);
       if (batterQuestion) {
-        const playerName = batterQuestion[1].trim().replace(/[?.!,]+$/, '');
+        const requestedBatter = batterQuestion[1].trim().replace(/[?.!,]+$/, '');
+        if (/^(the\s+)?(top batter|top scorer|leading batter|highest scorer)$/i.test(requestedBatter)) {
+          const top = facts.battingTotals as Array<{ batter: string; runs: number }>;
+          if (!top.length) return { answer: 'No batting figures are recorded for this match yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+          return { answer: `${top[0].batter} is the leading batter in the stored match data with ${top[0].runs} run(s).`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        }
+        const playerName = requestedBatter;
         const player = await pool.query<{ batter: string; runs: number; balls_faced: number }>(
           `select batter, coalesce(sum(runs_bat), 0)::int as runs,
                   count(*) filter (where extra_type is distinct from 'wide')::int as balls_faced
-           from balls where match_id = $1 and lower(trim(batter)) = lower(trim($2))
+           from balls where match_id = $1 and game = $2 and lower(trim(batter)) = lower(trim($3))
            group by batter`,
-          [req.params.id, playerName],
+          [req.params.id, facts.currentGame ?? 1, playerName],
         );
         if (!player.rows[0]) {
           return { answer: `I cannot verify batting figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
@@ -205,9 +433,9 @@ export async function registerAiRoutes(app: FastifyInstance) {
         const playerName = bowlerQuestion[1].trim().replace(/[?.!,]+$/, '');
         const player = await pool.query<{ bowler: string; recorded_wickets: number }>(
           `select bowler, count(*) filter (where wicket)::int as recorded_wickets
-           from balls where match_id = $1 and lower(trim(bowler)) = lower(trim($2))
+           from balls where match_id = $1 and game = $2 and lower(trim(bowler)) = lower(trim($3))
            group by bowler`,
-          [req.params.id, playerName],
+          [req.params.id, facts.currentGame ?? 1, playerName],
         );
         if (!player.rows[0]) {
           return { answer: `I cannot verify bowling figures for ${playerName} in the stored match data.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
@@ -222,12 +450,21 @@ export async function registerAiRoutes(app: FastifyInstance) {
         return { answer: `${top[0].batter} is the top scorer in the stored match data with ${top[0].runs} run(s).`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
 
+      const asksLastOver = /\blast over\b/.test(question);
       const overQuestion = parsed.data.question.match(/\bover\s+(\d{1,2})\b/i);
-      if (overQuestion && /runs|score|expensive|productive/.test(question)) {
-        const overNumber = Number(overQuestion[1]);
-        const matchingOvers = (facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number }>).filter((item) => item.over_number === overNumber);
-        if (!matchingOvers.length) return { answer: `No delivery data is recorded for over ${overNumber}.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
-        return { answer: matchingOvers.map((item) => `Game ${item.game}, innings ${item.innings}: over ${item.over_number} added ${item.runs} run(s)`).join('; ') + '.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      if ((overQuestion || asksLastOver) && /runs|score|expensive|productive/.test(question)) {
+        const overRows = facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number; legal_balls: number }>;
+        const latestOverNumber = latestDelivery?.over_number;
+        const latestOver = overRows.find((item) => item.over_number === latestOverNumber);
+        const lastCompletedOverNumber = latestOver && latestOver.legal_balls < 6 && !facts.currentInningsComplete
+          ? latestOver.over_number - 1
+          : latestOverNumber;
+        const overNumber = asksLastOver ? lastCompletedOverNumber : Number(overQuestion?.[1]);
+        if (overNumber === undefined) return { answer: 'No delivery is recorded for this innings yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        if (asksLastOver && overNumber < 1) return { answer: 'No completed previous over is available yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        const matchingOver = overRows.find((item) => item.over_number === overNumber);
+        if (!matchingOver) return { answer: `No delivery data is recorded for over ${overNumber} in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        return { answer: `Over ${matchingOver.over_number} added ${matchingOver.runs} run(s) in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
 
       if (/who will win|who is going to win|predict.*winner|winner of this match/.test(question)) {
@@ -252,7 +489,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
       }
 
       try {
-        const answer = await groq(
+        const answer = await answerWithAi(
           `Answer this fan's question using only the match facts below. If the facts do not contain the answer, say you cannot verify it from the available match data. Do not use outside cricket knowledge to guess.\nQuestion: ${parsed.data.question}\nMatch facts: ${JSON.stringify(facts)}`,
           300,
         );
@@ -363,7 +600,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
 
       let summary = `${battingTeam} have scored ${facts.score} in ${overs} overs. ${topBatters[0] ? `${topBatters[0].batter} leads the scoring with ${topBatters[0].runs} runs. ` : ''}${wickets.length ? `${score.wickets} wicket(s) have fallen.` : 'The innings remains wicketless.'}`;
       try {
-        summary = await groq(
+        summary = await answerWithAi(
           `Write a concise 2-sentence innings recap using only these stored match facts. Do not infer momentum, intent, partnerships, match result, or any missing details. Do not add facts or names absent from the data. Match facts: ${JSON.stringify(facts)}`,
           130,
         );
