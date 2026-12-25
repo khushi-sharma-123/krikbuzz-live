@@ -11,7 +11,8 @@
     "test": "node --import tsx --test test/*.test.mjs",
     "test:redis": "node redis-multi-instance-test.mjs",
     "test:websocket": "node websocket-reliability-test.mjs",
-    "test:websocket:load": "node websocket-load-test.mjs"
+    "test:websocket:load": "node websocket-load-test.mjs",
+    "test:predictions": "node prediction-concurrency-test.mjs"
   },
   "keywords": [],
   "author": "",
