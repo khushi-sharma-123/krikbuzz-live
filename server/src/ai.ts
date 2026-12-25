@@ -414,6 +414,48 @@ export async function registerAiRoutes(app: FastifyInstance) {
         };
       }
 
+      // Match status and common live-score questions are answered from SQL facts.
+      // These paths never depend on Gemini/Groq availability.
+      const currentScore = facts.currentScore as { runs: number; wickets: number; legal_balls: number };
+      const currentOvers = `${Math.floor(currentScore.legal_balls / 6)}.${currentScore.legal_balls % 6}`;
+      const currentRunRate = currentScore.legal_balls
+        ? Number((currentScore.runs * 6 / currentScore.legal_balls).toFixed(2))
+        : 0;
+      const topBatter = (facts.battingTotals as Array<{ batter: string; runs: number }>)[0];
+      const topBowler = (facts.bowlingTotals as Array<{ bowler: string; recorded_wickets: number }>)[0];
+
+      if (/\\b(run rate|scoring rate|runs per over)\\b/.test(question)) {
+        return {
+          answer: `The current innings run rate is ${currentRunRate.toFixed(2)} runs per over (${currentScore.runs} runs from ${currentOvers} overs).`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+      if (/\\b(how is the match going|match update|give me an update|match situation|match status|what is happening)\\b/.test(question)) {
+        const battingTeam = facts.currentInnings === 2 ? matchResult.rows[0].team_b : matchResult.rows[0].team_a;
+        const leaders = [
+          topBatter ? `${topBatter.batter} leads the batting with ${topBatter.runs} run(s)` : '',
+          topBowler ? `${topBowler.bowler} has ${topBowler.recorded_wickets} recorded wicket event(s)` : '',
+        ].filter(Boolean).join('; ');
+        return {
+          answer: `${battingTeam} are batting in innings ${facts.currentInnings ?? 1} and have ${currentScore.runs}/${currentScore.wickets} after ${currentOvers} overs (run rate ${currentRunRate.toFixed(2)}). ${leaders ? `${leaders}.` : 'No individual figures are recorded yet.'}`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+      if (/\\b(overs? played|how many overs|overs? bowled|overs? completed)\\b/.test(question)) {
+        return {
+          answer: `${currentOvers} overs have been completed in the current innings.`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+      if (/\\b(last ball|latest delivery|what happened last)\\b/.test(question) && latestDelivery) {
+        const runs = Number(latestDelivery.runs_bat ?? 0) + Number(latestDelivery.extras ?? 0);
+        const result = latestDelivery.wicket ? 'a wicket' : `${runs} run(s)`;
+        return {
+          answer: `The latest recorded delivery was over ${latestDelivery.over_number}, ball ${latestDelivery.ball_in_over}: ${latestDelivery.batter} faced ${latestDelivery.bowler} and the delivery added ${result}.`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+
       // Answer questions that can be resolved exactly from stored data without
       // asking the model to guess or spending an AI request.
       // Future outcomes and exact future scores are not facts in the ball database.
@@ -518,7 +560,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
         const s = facts.currentScore as { runs: number; wickets: number; legal_balls: number };
         const top = (facts.battingTotals as Array<{ batter: string; runs: number }>)[0];
         return {
-          answer: `The AI service is unavailable right now, so I can't answer that question. From the match data: the current innings score is ${s.runs}/${s.wickets} after ${Math.floor(s.legal_balls / 6)}.${s.legal_balls % 6} overs.${top ? ` ${top.batter} is the top scorer with ${top.runs} run(s).` : ''}`,
+          answer: `I can't verify the answer to that question from the recorded match data. The current innings score is ${s.runs}/${s.wickets} after ${Math.floor(s.legal_balls / 6)}.${s.legal_balls % 6} overs.${top ? ` ${top.batter} is the top scorer with ${top.runs} run(s).` : ''} I won't guess at facts that are not stored.`,
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
