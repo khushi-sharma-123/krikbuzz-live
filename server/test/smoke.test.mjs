@@ -237,6 +237,22 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.match(data.answer, /current innings score is/i);
   });
 
+  await t.test('Ask Match answers live status, run rate and latest delivery without AI', async () => {
+    for (const [question, expected] of [
+      ['How is the match going?', /are batting in innings .* run rate/i],
+      ['What is the run rate?', /run rate is .* runs per over/i],
+      ['How many overs have been played?', /overs have been completed/i],
+    ]) {
+      const response = await request(`/api/matches/${matchId}/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question }),
+      });
+      assert.equal(response.status, 200, question);
+      const data = await response.json();
+      assert.match(data.answer, expected, question);
+    }
+  });
+
   await t.test('Ask Match identifies the teams without requiring an AI provider', async () => {
     const matchesResponse = await request('/api/matches');
     assert.equal(matchesResponse.status, 200);
