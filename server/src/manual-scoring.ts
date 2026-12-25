@@ -10,7 +10,7 @@ import { settlePredictionForBall } from './predictions.js';
 import { notifyWicket } from './push.js';
 import type { Simulator } from './simulator.js';
 
-const scoreBody = z.object({
+export const scoreBody = z.object({
   game: z.number().int().min(1),
   innings: z.number().int().min(1).max(2),
   batter: z.string().trim().min(1).max(80),
@@ -23,6 +23,9 @@ const scoreBody = z.object({
 }).superRefine((v, ctx) => {
   if ((v.extraType === 'wide' || v.extraType === 'noball') && v.extras < 1) {
     ctx.addIssue({ code: 'custom', message: 'Wide and no-ball must include at least one extra run.', path: ['extras'] });
+  }
+  if (v.extraType === 'wide' && v.runsBat !== 0) {
+    ctx.addIssue({ code: 'custom', message: 'Wide deliveries cannot be credited as batter runs.', path: ['runsBat'] });
   }
   if ((v.extraType === 'bye' || v.extraType === 'legbye') && v.runsBat !== 0) {
     ctx.addIssue({ code: 'custom', message: 'Byes and leg-byes cannot be batter runs.', path: ['runsBat'] });
