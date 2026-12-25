@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool } from './db.js';
-import { authenticate, userRateLimitKey } from './auth.js';
+import { authenticate } from './auth.js';
 import { emitChat, type ChatDTO } from './events.js';
 
 const bodySchema = z.object({
