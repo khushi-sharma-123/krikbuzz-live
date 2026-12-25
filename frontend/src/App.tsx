@@ -569,13 +569,22 @@ function Dashboard({
   }, [match?.id, loadMatch]);
 
   // Determine the next over for which a prediction can be made.
-  const predictionGame = match?.score.game ?? 1;
+  // When the second innings ends, the simulator has already advanced to a
+  // fresh game; expose that new game's first innings/first over immediately.
+  const completedGame = Boolean(
+    match?.score.inningsComplete && match.score.innings === 2,
+  );
+  const predictionGame = match
+    ? (match.score.game ?? 1) + (completedGame ? 1 : 0)
+    : 1;
 
   const predictionInnings = match
     ? match.score.inningsComplete
       ? match.score.innings === 1
         ? 2
-        : 0
+        : match.score.innings === 2
+          ? 1
+          : 0
       : match.score.innings ?? 1
     : 0;
 
