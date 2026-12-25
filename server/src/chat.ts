@@ -67,6 +67,10 @@ async function moderateWithGroq(text: string): Promise<ModerationResult> {
   const content = payload.choices?.[0]?.message?.content;
   if (!content) throw new Error('Moderation provider returned an empty response');
 
+  return parseModerationContent(content);
+}
+
+export function parseModerationContent(content: string): ModerationResult {
   const parsed = JSON.parse(content) as { allowed?: unknown; reason?: unknown };
   if (typeof parsed.allowed !== 'boolean') throw new Error('Invalid moderation response');
   return {
