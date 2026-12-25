@@ -18,16 +18,17 @@ async function api(path, options = {}, token) {
 }
 
 async function signup(label) {
+  const email = `prediction-race-${label}-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`;
   const response = await api('/api/auth/signup', {
     method: 'POST',
     body: JSON.stringify({
-      email: `prediction-race-${label}-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`,
+      email,
       password: 'Krikbuzz-Test-2026!',
       name: `Prediction Race ${label}`,
     }),
   });
   assert.equal(response.status, 201, 'test fan account should be created');
-  return (await response.json()).token;
+  return { email, token: (await response.json()).token };
 }
 
 test('prediction concurrency and over-locking integration', async (t) => {
@@ -37,6 +38,7 @@ test('prediction concurrency and over-locking integration', async (t) => {
 
   let matchId;
   let adminToken;
+  const testEmails = [];
 
   try {
     const login = await api('/api/auth/login', {
@@ -65,12 +67,13 @@ test('prediction concurrency and over-locking integration', async (t) => {
       signup('b'),
       signup('late'),
     ]);
+    testEmails.push(sameFan.email, fanA.email, fanB.email, lateFan.email);
 
     await t.test('two simultaneous submissions from the same fan create exactly one prediction', async () => {
       const payload = { innings: 1, over: 0, bucket: '6-10' };
       const responses = await Promise.all([
-        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, sameFan),
-        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, sameFan),
+        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, sameFan.token),
+        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, sameFan.token),
       ]);
       assert.deepEqual(responses.map((r) => r.status).sort(), [201, 409]);
       const rejected = responses.find((r) => r.status === 409);
@@ -85,8 +88,8 @@ test('prediction concurrency and over-locking integration', async (t) => {
     await t.test('different fans can both predict the same unopened over', async () => {
       const payload = { innings: 1, over: 0, bucket: '0-5' };
       const responses = await Promise.all([
-        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, fanA),
-        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, fanB),
+        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, fanA.token),
+        api(`/api/matches/${matchId}/predictions`, { method: 'POST', body: JSON.stringify(payload) }, fanB.token),
       ]);
       assert.deepEqual(responses.map((r) => r.status), [201, 201]);
     });
@@ -102,7 +105,7 @@ test('prediction concurrency and over-locking integration', async (t) => {
       const response = await api(`/api/matches/${matchId}/predictions`, {
         method: 'POST',
         body: JSON.stringify({ innings: 1, over: 0, bucket: '11+' }),
-      }, lateFan);
+      }, lateFan.token);
       assert.equal(response.status, 409);
       assert.equal((await response.json()).error, 'over_already_started');
     });
@@ -112,7 +115,9 @@ test('prediction concurrency and over-locking integration', async (t) => {
       await pool.query('delete from balls where match_id = $1', [matchId]).catch(() => undefined);
       await pool.query('delete from matches where id = $1', [matchId]).catch(() => undefined);
     }
-    await pool.query("delete from users where email like 'prediction-race-%'").catch(() => undefined);
+    if (testEmails.length) {
+      await pool.query('delete from users where email = any($1::text[])', [testEmails]).catch(() => undefined);
+    }
     if (adminToken && process.env.SIM_AUTOSTART !== 'false') {
       await api('/api/matches/demo/simulate', {
         method: 'POST',
