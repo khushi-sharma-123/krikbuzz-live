@@ -253,6 +253,25 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     }
   });
 
+  await t.test('Ask Match distinguishes the top scorer from the top bowler without AI', async () => {
+    const ask = async (question) => {
+      const response = await request(`/api/matches/${matchId}/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question }),
+      });
+      assert.equal(response.status, 200, question);
+      return (await response.json()).answer;
+    };
+
+    const scorer = await ask('Who is the top scorer?');
+    assert.match(scorer, /top scorer|leading batter/i);
+    assert.doesNotMatch(scorer, /leading the bowling|recorded wicket event/i);
+
+    const bowler = await ask('Who is the top bowler?');
+    assert.doesNotMatch(bowler, /top scorer|leading batter/i);
+    assert.match(bowler, /leading the bowling|no bowler has a recorded wicket event/i);
+  });
+
   await t.test('Ask Match identifies the teams without requiring an AI provider', async () => {
     const matchesResponse = await request('/api/matches');
     assert.equal(matchesResponse.status, 200);
