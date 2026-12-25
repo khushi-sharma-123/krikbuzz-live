@@ -337,7 +337,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
            group by bowler order by recorded_wickets desc, bowler asc`,
           [req.params.id, latest.rows[0]?.game ?? 1],
         ),
-        pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number }>(
+        pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number; legal_balls: number }>(
           `select game, innings, over + 1 as over_number,
                   coalesce(sum(runs_bat + extras), 0)::int as runs,
                   count(*) filter (where wicket)::int as wickets,
