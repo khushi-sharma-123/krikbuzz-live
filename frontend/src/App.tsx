@@ -388,18 +388,14 @@ function Dashboard({
   useEffect(() => {
     if (!voiceCommentary || !balls[0] || !('speechSynthesis' in window)) return;
     const ball = balls[0];
-    if (lastSpokenSeq.current === ball.seq) return;
+    const text = ball.commentary?.trim();
+    // Ball events arrive before their commentary event. Wait for the real
+    // commentary instead of speaking the numeric runs fallback (0, 1, etc.).
+    if (!text || lastSpokenSeq.current === ball.seq) return;
     lastSpokenSeq.current = ball.seq;
 
     const synthesis = window.speechSynthesis;
-    // Drop queued speech from older deliveries so audio stays in sync with the live feed.
     synthesis.cancel();
-    const text = ball.commentary?.trim()
-      || (ball.wicket
-        ? `Wicket! ${ball.bowler} gets ${ball.batter} out.`
-        : `${ball.batter} scored ${ball.runs} run(s).`);
-    if (!text) return;
-
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = 1;
     utterance.pitch = 1;
@@ -407,7 +403,7 @@ function Dashboard({
     utterance.onerror = (event) => console.warn('Commentary voice playback failed:', event.error);
     if (synthesis.paused) synthesis.resume();
     synthesis.speak(utterance);
-  }, [voiceCommentary, balls[0]?.seq]);
+  }, [voiceCommentary, balls[0]?.seq, balls[0]?.commentary]);
 
   const loadMatch = useCallback(async (matchId?: string) => {
     const response = await fetch('/api/matches');
