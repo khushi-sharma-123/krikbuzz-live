@@ -1,7 +1,14 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from '@fastify/websocket';
 import { pool } from './db.js';
-import { bus, emitProviderMatch, type ChatDTO, type CommentaryDTO } from './events.js';
+import {
+  bus,
+  addMatchViewer,
+  removeMatchViewer,
+  emitProviderMatch,
+  type ChatDTO,
+  type CommentaryDTO,
+} from './events.js';
 import { getProviderMatches, refreshProviderMatches, type ProviderMatchDTO } from './cricket-provider.js';
 import { BALL_COLUMNS, toBallDTO, type BallDTO, type BallRow } from './scoreboard.js';
 
@@ -151,8 +158,12 @@ export async function wsHub(app: FastifyInstance) {
         provider: isProvider,
       };
       clients.add(c);
+      if (!isProvider) addMatchViewer(matchId);
       socket.on('pong', () => (c.alive = true));
-      socket.on('close', () => clients.delete(c));
+      socket.on('close', () => {
+        clients.delete(c);
+        if (!isProvider) removeMatchViewer(matchId);
+      });
       socket.on('error', () => socket.terminate());
 
       if (isProvider) {
