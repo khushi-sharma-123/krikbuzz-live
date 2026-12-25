@@ -3,7 +3,13 @@ import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { authenticate, userRateLimitKey } from './auth.js';
-import { bus, emitCommentary, type CommentaryDTO } from './events.js';
+import {
+  bus,
+  emitCommentary,
+  hasMatchViewers,
+  watchedMatchIds,
+  type CommentaryDTO,
+} from './events.js';
 import type { BallDTO } from './scoreboard.js';
 
 const askSchema = z.object({ question: z.string().trim().min(3).max(500) });
@@ -180,6 +186,9 @@ function commentaryPrompt(ball: BallDTO): string {
 type CommentaryJob = { match_id: string; seq: number; payload: BallDTO; attempts: number };
 
 async function processCommentaryJob(): Promise<void> {
+  const activeMatches = watchedMatchIds();
+  if (!activeMatches.length) return;
+
   let client: PoolClient | undefined;
   let job: CommentaryJob | undefined;
   try {
@@ -187,14 +196,25 @@ async function processCommentaryJob(): Promise<void> {
     // A transient database outage should delay this job, not crash the server.
     client = await pool.connect();
     await client.query('BEGIN');
+    // Discard never-started jobs after the viewer has gone; retries remain eligible.
+    await client.query(
+      `update commentary_jobs
+       set status = 'completed', completed_at = now(),
+           last_error = 'Skipped: no viewers before commentary generation'
+       where status = 'pending' and attempts = 0
+         and created_at < now() - interval '30 seconds'`,
+    );
     const claimed = await client.query<CommentaryJob>(
       `select match_id, seq, payload, attempts
        from commentary_jobs
-       where (status = 'pending' and available_at <= now())
-          or (status = 'processing' and locked_until < now())
+       where match_id = any($1::text[])
+         and ((status = 'pending' and available_at <= now())
+           or (status = 'processing' and locked_until < now()))
+         and (attempts > 0 or created_at >= now() - interval '30 seconds')
        order by created_at
        limit 1
        for update skip locked`,
+      [activeMatches],
     );
     if (!claimed.rows.length) {
       await client.query('COMMIT');
@@ -264,7 +284,9 @@ export async function registerAiRoutes(app: FastifyInstance) {
         // Persist and broadcast an immediate factual line before making the job visible
         // to workers, so a fast AI response can never be overwritten by this fallback.
         await saveAndBroadcastCommentary(ball, fallbackCommentary(ball));
-        await enqueueCommentary(ball);
+        // AI commentary is generated only while this match has active viewers.
+        // The factual line remains persisted and available even without AI usage.
+        if (hasMatchViewers(ball.matchId)) await enqueueCommentary(ball);
       } catch (error) {
         app.log.error({ err: error, matchId: ball.matchId, seq: ball.seq }, 'could not enqueue ball commentary');
       }
