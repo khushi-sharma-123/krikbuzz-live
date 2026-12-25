@@ -167,9 +167,10 @@ For live WebSocket integration checks (backend running, PostgreSQL configured, a
 ~~~bash
 npm run test:websocket
 npm run test:websocket:load
+npm run test:predictions
 ~~~
 
-The first command verifies reconnect replay and two-client fan-out. The second connects 50 clients and reports delivery count, p95/max latency measured from the server's broadcast start to client receipt, and duplicate deliveries. Both create and remove a temporary match. Run `npm run test:redis` separately to verify cross-instance Redis fan-out.
+The first command verifies reconnect replay and two-client fan-out. The second connects 50 clients and reports delivery count, p95/max latency measured from the server's broadcast start to client receipt, and duplicate deliveries. The prediction command pauses the demo simulator, creates a temporary match, checks simultaneous duplicate submissions, concurrent submissions by different fans, and rejection after an over starts, then cleans up and restarts the simulator. These integration checks require the backend running and `DATABASE_URL`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` configured in `server/.env`. Run `npm run test:redis` separately to verify cross-instance Redis fan-out.
 
 ## Deployment notes
 
