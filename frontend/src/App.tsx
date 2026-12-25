@@ -744,10 +744,12 @@ function Dashboard({
         const messages: Record<string, string> = {
           message_rejected: data.reason ?? 'Your message was rejected by chat moderation.',
           moderation_unavailable: 'AI moderation is temporarily unavailable. Please try again.',
-          rate_limit_exceeded: 'You are sending messages too quickly. Wait a few seconds.',
-          too_many_requests: 'You are sending messages too quickly. Wait a few seconds.',
+          rate_limit_exceeded: 'You have reached the chat limit. Please try again in 1 minute.',
+          too_many_requests: 'You have reached the chat limit. Please try again in 1 minute.',
         };
-        throw new Error(messages[data.error] ?? data.message ?? 'Unable to send your message.');
+        throw new Error(response.status === 429
+          ? (messages[data.error] ?? 'You have reached the chat limit. Please try again in 1 minute.')
+          : (messages[data.error] ?? data.message ?? 'Unable to send your message.'));
       }
       const saved = data.message as ChatMessage;
       setChatMessages((previous) =>
@@ -1772,7 +1774,7 @@ function Dashboard({
                 <button type="submit" disabled={chatLoading || !chatText.trim()} className="rounded-xl bg-emerald-500 px-6 py-3 text-sm font-black text-[#04130d] transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50">{chatLoading ? 'Checking & sending...' : 'Send message'}</button>
               </form>
               {chatError && <p role="alert" className="mt-3 text-sm text-red-300">{chatError}</p>}
-              <p className="mt-2 text-[11px] text-gray-500">Be respectful. Each fan can send up to 5 messages every 10 seconds.</p>
+              <p className="mt-2 text-[11px] text-gray-500">Be respectful. Each fan can send up to 5 messages in 10 seconds. Reaching the limit pauses chat for 1 minute.</p>
             </section>
               </>
             )}
