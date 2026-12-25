@@ -504,6 +504,26 @@ export async function registerAiRoutes(app: FastifyInstance) {
         return { answer: `${p.bowler} has ${p.recorded_wickets} recorded wicket event(s) attributed to their deliveries. The stored data does not identify dismissal types, so it cannot confirm the official bowler-credit total.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
 
+      // Top-bowler questions are answered independently from batting leaders.
+      // The current schema records wicket events but not dismissal types, so describe
+      // these as recorded wicket events rather than official bowler-credit wickets.
+      if (/\\b(top bowler|best bowler|leading bowler|most wickets|who has taken the most wickets|who took the most wickets)\\b/.test(question)) {
+        const leaders = facts.bowlingTotals as Array<{ bowler: string; recorded_wickets: number }>;
+        if (!leaders.length || Number(leaders[0].recorded_wickets) === 0) {
+          return {
+            answer: 'No bowler has a recorded wicket event in this match yet.',
+            basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+          };
+        }
+        const highest = Number(leaders[0].recorded_wickets);
+        const tied = leaders.filter((item) => Number(item.recorded_wickets) === highest);
+        const names = tied.map((item) => item.bowler).join(' and ');
+        return {
+          answer: `${names} ${tied.length === 1 ? 'is' : 'are'} leading the bowling by recorded wicket events with ${highest} each. The stored data does not identify dismissal types, so it cannot confirm official bowler-credit wickets.`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+
       if (/top scorer|top run.?scorer|most runs|highest scorer/.test(question)) {
         const top = facts.battingTotals as Array<{ batter: string; runs: number }>;
         if (!top.length) return { answer: 'No batting figures are recorded for this match yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
