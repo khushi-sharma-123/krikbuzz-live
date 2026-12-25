@@ -471,7 +471,11 @@ function Dashboard({
           const history: { balls: Ball[] } = await historyResponse.json();
 
           if (!cancelled) {
-            setBalls(history.balls.slice(-50).reverse());
+            // Live balls can arrive before this request finishes, so merge instead of replacing.
+            setBalls((live) => {
+              const bySeq = new Map([...history.balls, ...live].map((ball) => [ball.seq, ball]));
+              return [...bySeq.values()].sort((a, b) => b.seq - a.seq).slice(0, 50);
+            });
           }
         }
       } catch (err) {
