@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   commentaryRetryDelaySeconds,
   createProviderCooldown,
+  parseCommentaryBatch,
 } from '../src/ai.ts';
 
 test('AI provider cooldown blocks repeat calls until the cooldown expires', () => {
@@ -39,4 +40,16 @@ test('commentary retry delay grows exponentially and is capped at 15 minutes', (
   assert.equal(commentaryRetryDelaySeconds(5), 480);
   assert.equal(commentaryRetryDelaySeconds(6), 900);
   assert.equal(commentaryRetryDelaySeconds(20), 900);
+});
+
+
+test('batched commentary uses unique batch IDs even when matches share ball sequence numbers', () => {
+  const parsed = parseCommentaryBatch([
+    '1|A batter drives the first delivery for four.',
+    '2|The second match records a wicket on its first delivery.',
+  ].join('\\n'));
+
+  assert.equal(parsed.size, 2);
+  assert.match(parsed.get(1), /drives the first delivery/);
+  assert.match(parsed.get(2), /records a wicket/);
 });
