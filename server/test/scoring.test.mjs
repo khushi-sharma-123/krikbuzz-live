@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeScoreboard, ballLabel } from '../src/scoreboard.ts';
 import { MatchEngine, pickOutcome } from '../src/engine.ts';
+import { scoreBody } from '../src/manual-scoring.ts';
 
 function ball(overrides = {}) {
   return {
@@ -120,4 +121,12 @@ test('match engine does not advance the over for a wide or no-ball', () => {
   const nextOver = engine.next().delivery;
   assert.equal(nextOver.over, 1);
   assert.equal(nextOver.ballInOver, 1);
+});
+
+
+test('manual scoring rejects batter runs on wides but permits batter runs on no-balls', () => {
+  const common = { game: 1, innings: 1, batter: 'Batter', bowler: 'Bowler', runsBat: 0, extras: 1, wicket: false };
+  assert.equal(scoreBody.safeParse({ ...common, extraType: 'wide' }).success, true);
+  assert.equal(scoreBody.safeParse({ ...common, runsBat: 1, extraType: 'wide' }).success, false);
+  assert.equal(scoreBody.safeParse({ ...common, runsBat: 2, extraType: 'noball' }).success, true);
 });
