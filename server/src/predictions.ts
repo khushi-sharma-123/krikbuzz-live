@@ -195,7 +195,11 @@ export async function registerPredictionRoutes(
         );
 
         const latest = latestResult.rows[0];
-        const game = Math.max(sim.currentGame(), latest?.game ?? 1);
+        // The simulator only drives its own demo match. Other matches keep their
+        // game number from their own ball history (or start at game 1).
+        const game = matchId === sim.matchId
+          ? Math.max(sim.currentGame(), latest?.game ?? 1)
+          : (latest?.game ?? 1);
 
         let activeInnings = 1;
         let expectedOver = 0;
