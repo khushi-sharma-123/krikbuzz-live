@@ -4,7 +4,7 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Login from './pages/Login';
 import HomePage from './pages/HomePage';
 import Signup from './pages/Signup';
@@ -415,29 +415,6 @@ function Dashboard({
     if (synthesis.paused) synthesis.resume();
     synthesis.speak(utterance);
   }, [voiceCommentary, balls[0]?.seq, balls[0]?.commentary]);
-
-  const loadMatch = useCallback(async (matchId?: string) => {
-    const response = await fetch('/api/matches');
-
-    if (!response.ok) {
-      throw new Error('Unable to load matches. Please try again.');
-    }
-
-    const data: { matches: Match[] } = await response.json();
-
-    if (!data.matches.length) {
-      setMatch(null);
-      return;
-    }
-
-    const selected = matchId
-      ? data.matches.find((item) => item.id === matchId) ?? data.matches[0]
-      : data.matches.find((item) => item.id === 'demo') ?? data.matches[0];
-
-    setMatch(selected);
-    // Do not advance the replay cursor from a scoreboard snapshot: it may
-    // include deliveries this client has not received over the socket.
-  }, []);
 
   // Load the match and recent ball history.
   useEffect(() => {
