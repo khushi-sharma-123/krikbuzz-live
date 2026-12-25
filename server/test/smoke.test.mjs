@@ -237,11 +237,11 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.match(data.answer, /current innings score is/i);
   });
 
-  await t.test('Ask Match answers live status, run rate and latest delivery without AI', async () => {
+  await t.test('Ask Match answers live status, run rate and overs without AI', async () => {
     for (const [question, expected] of [
-      ['How is the match going?', /are batting in innings .* run rate/i],
+      ['How is the match going?', /match is in innings .*current score .*run rate/i],
       ['What is the run rate?', /run rate is .* runs per over/i],
-      ['How many overs have been played?', /complete over\\(s\\).*additional legal ball/i],
+      ['How many overs have been played?', /complete over\(s\).*additional legal ball/i],
     ]) {
       const response = await request(`/api/matches/${matchId}/ask`, {
         method: 'POST',
