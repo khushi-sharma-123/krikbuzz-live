@@ -197,6 +197,18 @@ test('Krikbuzz Live API smoke tests', async (t) => {
   });
 
   await t.test('chat rate limit allows five requests and rejects the sixth within ten seconds', async () => {
+    const isolatedAccount = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `chat-limit-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`,
+        password,
+        name: 'Chat Limit Test',
+      }),
+    });
+    assert.equal(isolatedAccount.status, 201);
+    token = (await isolatedAccount.json()).token;
+
     const responses = [];
     for (let i = 0; i < 6; i++) {
       responses.push(await request(`/api/matches/${matchId}/chat`, {
