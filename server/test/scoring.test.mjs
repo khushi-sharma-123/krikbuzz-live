@@ -124,9 +124,14 @@ test('match engine does not advance the over for a wide or no-ball', () => {
 });
 
 
-test('manual scoring rejects batter runs on wides but permits batter runs on no-balls', () => {
+test('manual scoring validates cricket extras and batter-run attribution', () => {
   const common = { game: 1, innings: 1, batter: 'Batter', bowler: 'Bowler', runsBat: 0, extras: 1, wicket: false };
   assert.equal(scoreBody.safeParse({ ...common, extraType: 'wide' }).success, true);
   assert.equal(scoreBody.safeParse({ ...common, runsBat: 1, extraType: 'wide' }).success, false);
+  assert.equal(scoreBody.safeParse({ ...common, extras: 0, extraType: 'wide' }).success, false);
   assert.equal(scoreBody.safeParse({ ...common, runsBat: 2, extraType: 'noball' }).success, true);
+  assert.equal(scoreBody.safeParse({ ...common, runsBat: 1, extraType: 'bye' }).success, false);
+  assert.equal(scoreBody.safeParse({ ...common, runsBat: 1, extraType: 'legbye' }).success, false);
+  assert.equal(scoreBody.safeParse({ ...common, extras: 1, extraType: null }).success, false);
+  assert.equal(scoreBody.safeParse({ ...common, extras: 0, extraType: null }).success, true);
 });
