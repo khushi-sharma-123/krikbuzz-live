@@ -237,6 +237,37 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.match(data.answer, /current innings score is/i);
   });
 
+  await t.test('Ask Match refuses unsupported future and unrecorded match facts', async () => {
+    const questions = [
+      {
+        question: 'What will the score be after 10 overs?',
+        expected: /cannot give an exact future score/i,
+      },
+      {
+        question: 'How many runs did Unknown Player XYZ score?',
+        expected: /cannot verify batting figures/i,
+      },
+      {
+        question: 'Who won the toss?',
+        expected: /cannot verify the toss result/i,
+      },
+      {
+        question: 'Who will win this match?',
+        expected: /cannot predict the winner/i,
+      },
+    ];
+
+    for (const item of questions) {
+      const response = await request(`/api/matches/${matchId}/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question: item.question }),
+      });
+      assert.equal(response.status, 200, item.question);
+      const data = await response.json();
+      assert.match(data.answer, item.expected, item.question);
+    }
+  });
+
   await t.test('innings summary returns a grounded recap and up to three stored-data highlights', async () => {
     const response = await request(`/api/matches/${matchId}/summary`);
     assert.equal(response.status, 200);
