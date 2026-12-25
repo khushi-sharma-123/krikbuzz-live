@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { authenticate, userRateLimitKey } from './auth.js';
 import { bus, emitCommentary, type CommentaryDTO } from './events.js';
@@ -179,9 +180,12 @@ function commentaryPrompt(ball: BallDTO): string {
 type CommentaryJob = { match_id: string; seq: number; payload: BallDTO; attempts: number };
 
 async function processCommentaryJob(): Promise<void> {
-  const client = await pool.connect();
+  let client: PoolClient | undefined;
   let job: CommentaryJob | undefined;
   try {
+    // Connection acquisition must be inside the worker's error boundary.
+    // A transient database outage should delay this job, not crash the server.
+    client = await pool.connect();
     await client.query('BEGIN');
     const claimed = await client.query<CommentaryJob>(
       `select match_id, seq, payload, attempts
@@ -224,7 +228,7 @@ async function processCommentaryJob(): Promise<void> {
     await client.query('COMMIT');
     emitCommentary({ type: 'commentary', matchId: job.match_id, seq: job.seq, commentary });
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
+    if (client) await client.query('ROLLBACK').catch(() => undefined);
     if (job) {
       const message = error instanceof Error ? error.message : String(error);
       const retryDelaySeconds = commentaryRetryDelaySeconds(job.attempts + 1);
@@ -240,7 +244,7 @@ async function processCommentaryJob(): Promise<void> {
       console.error('Could not claim AI commentary job', error);
     }
   } finally {
-    client.release();
+    client?.release();
   }
 }
 
