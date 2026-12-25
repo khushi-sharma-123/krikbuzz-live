@@ -205,6 +205,7 @@ function Dashboard({
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
 
   const lastSeq = useRef(0);
+  const summaryTriggeredSeq = useRef(0);
   const [voiceCommentary, setVoiceCommentary] = useState(false);
   const lastSpokenSeq = useRef<number | null>(null);
   const [pushConfigured, setPushConfigured] = useState(false);
@@ -521,22 +522,21 @@ function Dashboard({
 
           lastSeq.current = ball.seq;
           setBalls((previous) => [ball, ...previous].slice(0, 50));
-          let inningsJustEnded = false;
           setMatch((previous) => {
             if (!previous) return previous;
             const nextScore = applyBallToScoreboard(previous.score, ball);
-            inningsJustEnded = nextScore.inningsComplete;
+            // Guard the trigger because React may re-run state updater functions
+            // in development Strict Mode.
+            if (nextScore.inningsComplete && summaryTriggeredSeq.current !== ball.seq) {
+              summaryTriggeredSeq.current = ball.seq;
+              window.setTimeout(() => { void loadInningsSummary(); }, 750);
+            }
             return {
               ...previous,
               battingTeam: ball.innings % 2 === 1 ? previous.teamA : previous.teamB,
               score: nextScore,
             };
           });
-          // The summary endpoint snapshots the completed innings immediately.
-          // A short delay lets the score update render before the summary request.
-          if (inningsJustEnded) {
-            window.setTimeout(() => { void loadInningsSummary(); }, 750);
-          }
         } catch {
           // Ignore malformed WebSocket messages.
         }
