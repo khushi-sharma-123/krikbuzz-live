@@ -196,9 +196,20 @@ const COMMENTARY_MAX_ATTEMPTS = 3;
 let lastCommentaryCallAt = 0;
 
 function batchPrompt(jobs: CommentaryJob[]): string {
-  const deliveries = jobs.map((job) => commentaryPrompt(job.payload).split('Delivery facts: ')[1]
-    .replace('{', `{"id":${job.seq},`));
+  // Sequence numbers are unique only within a match. Use a batch-local ID so
+  // two watched matches with the same seq cannot receive each other's line.
+  const deliveries = jobs.map((job, index) => commentaryPrompt(job.payload).split('Delivery facts: ')[1]
+    .replace('{', `{"id":${index + 1},`));
   return `For EACH delivery below, write one lively, factual cricket commentary line of no more than 25 words. Use only the supplied facts. Do not invent field placements, intent, pressure, partnerships or match situation. Reply with exactly one row per delivery in the form id|commentary and nothing else.\n${deliveries.join('\n')}`;
+}
+
+export function parseCommentaryBatch(generated: string): Map<number, string> {
+  const lines = new Map<number, string>();
+  for (const row of generated.split('\n')) {
+    const found = row.match(/^\s*(\d+)\s*\|\s*(.+)$/);
+    if (found) lines.set(Number(found[1]), found[2].trim().split(/\s+/).slice(0, 25).join(' '));
+  }
+  return lines;
 }
 
 async function processCommentaryJob(): Promise<void> {
@@ -238,14 +249,10 @@ async function processCommentaryJob(): Promise<void> {
     const generated = await answerWithAi(
       batchPrompt(jobs), 80 * jobs.length, process.env.GROQ_API_KEY ? 'Groq' : 'Gemini',
     );
-    const lines = new Map<number, string>();
-    for (const row of generated.split('\n')) {
-      const found = row.match(/^\s*(\d+)\s*\|\s*(.+)$/);
-      if (found) lines.set(Number(found[1]), found[2].trim().split(/\s+/).slice(0, 25).join(' '));
-    }
+    const lines = parseCommentaryBatch(generated);
 
-    for (const job of jobs) {
-      const commentary = lines.get(job.seq);
+    for (const [index, job] of jobs.entries()) {
+      const commentary = lines.get(index + 1);
       // A ball the model skipped keeps its factual template line.
       if (commentary) {
         await pool.query('update balls set commentary = $1 where match_id = $2 and seq = $3', [commentary, job.match_id, job.seq]);
