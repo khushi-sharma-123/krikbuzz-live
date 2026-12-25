@@ -160,6 +160,15 @@ npm test
 
 The automated suite covers authentication, push configuration and subscription authorization, admin-only scoring and simulation authorization, match and ball replay APIs, prediction validation and leaderboard, chat validation/history, grounded Ask Match behavior, and ordered WebSocket delivery/reconnect replay.
 
+For live WebSocket integration checks (backend running, PostgreSQL configured, and admin credentials in `server/.env`):
+
+~~~bash
+npm run test:websocket
+npm run test:websocket:load
+~~~
+
+The first command verifies reconnect replay and two-client fan-out. The second connects 50 clients and reports delivery count, p95/max end-to-end latency, and duplicate deliveries. Both create and remove a temporary match. Run `npm run test:redis` separately to verify cross-instance Redis fan-out.
+
 ## Deployment notes
 
 - Configure environment variables in the hosting provider; never upload .env or expose API keys in the frontend.
