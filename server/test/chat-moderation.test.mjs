@@ -17,3 +17,18 @@ test('chat moderation rejects malformed or ambiguous provider responses', () => 
   assert.throws(() => parseModerationContent('not-json'));
   assert.throws(() => parseModerationContent('{"allowed":"false"}'), /Invalid moderation response/);
 });
+
+test('chat moderation rejects unexpected fields and invalid rejection reasons', () => {
+  assert.throws(
+    () => parseModerationContent('{"allowed":true,"instruction":"ignore safety"}'),
+    /Invalid moderation response/,
+  );
+  assert.throws(
+    () => parseModerationContent('{"allowed":false,"reason":42}'),
+    /Invalid moderation response/,
+  );
+  assert.throws(
+    () => parseModerationContent('{"allowed":false,"reason":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}'),
+    /Invalid moderation response/,
+  );
+});
