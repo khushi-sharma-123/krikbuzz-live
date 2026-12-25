@@ -237,6 +237,55 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.match(data.answer, /current innings score is/i);
   });
 
+  await t.test('Ask Match answers live status, run rate and overs without AI', async () => {
+    for (const [question, expected] of [
+      ['How is the match going?', /match is in innings .*current score .*run rate/i],
+      ['What is the run rate?', /run rate is .* runs per over/i],
+      ['How many overs have been played?', /complete over\(s\).*additional legal ball/i],
+    ]) {
+      const response = await request(`/api/matches/${matchId}/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question }),
+      });
+      assert.equal(response.status, 200, question);
+      const data = await response.json();
+      assert.match(data.answer, expected, question);
+    }
+  });
+
+  await t.test('Ask Match distinguishes the top scorer from the top bowler without AI', async () => {
+    // Ask Match is rate-limited per user. Give this test its own account so
+    // the expanded question coverage does not consume another test's quota.
+    const isolatedAccount = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `ask-leaders-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`,
+        password,
+        name: 'Ask Match Leaders Test',
+      }),
+    });
+    assert.equal(isolatedAccount.status, 201);
+    token = (await isolatedAccount.json()).token;
+
+    const ask = async (question) => {
+      const response = await request(`/api/matches/${matchId}/ask`, {
+        method: 'POST',
+        body: JSON.stringify({ question }),
+      });
+      assert.equal(response.status, 200, question);
+      return (await response.json()).answer;
+    };
+
+    const scorer = await ask('Who is the top scorer?');
+    assert.match(scorer, /top scorer|leading batter/i);
+    assert.doesNotMatch(scorer, /leading the bowling|recorded wicket event/i);
+
+    const bowler = await ask('Who is the top bowler?');
+    assert.doesNotMatch(bowler, /top scorer|leading batter/i);
+    assert.match(bowler, /leading the bowling|no bowler has a recorded wicket event/i);
+  });
+
   await t.test('Ask Match identifies the teams without requiring an AI provider', async () => {
     const matchesResponse = await request('/api/matches');
     assert.equal(matchesResponse.status, 200);

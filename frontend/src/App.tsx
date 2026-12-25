@@ -4,11 +4,12 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Login from './pages/Login';
 import HomePage from './pages/HomePage';
 import Signup from './pages/Signup';
 import { getCurrentUser, logout, authFetch, type User } from './services/auth';
+import { applyBallToScoreboard } from './services/liveScore';
 import CricketBall from './CricketBall';
 import TeamsDirectory from './components/TeamsDirectory';
 import { Activity, Radio, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
@@ -101,6 +102,7 @@ type Ball = {
   type: 'ball';
   matchId: string;
   seq: number;
+  game: number;
   innings: number;
   over: number;
   ballInOver: number;
@@ -108,6 +110,7 @@ type Ball = {
   bowler: string;
   runs: number;
   label: string;
+  isLegal: boolean;
   wicket: boolean;
   commentary: string | null;
   ts: string;
@@ -202,6 +205,7 @@ function Dashboard({
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
 
   const lastSeq = useRef(0);
+  const summaryTriggeredSeq = useRef(0);
   const [voiceCommentary, setVoiceCommentary] = useState(false);
   const lastSpokenSeq = useRef<number | null>(null);
   const [pushConfigured, setPushConfigured] = useState(false);
@@ -413,29 +417,6 @@ function Dashboard({
     synthesis.speak(utterance);
   }, [voiceCommentary, balls[0]?.seq, balls[0]?.commentary]);
 
-  const loadMatch = useCallback(async (matchId?: string) => {
-    const response = await fetch('/api/matches');
-
-    if (!response.ok) {
-      throw new Error('Unable to load matches. Please try again.');
-    }
-
-    const data: { matches: Match[] } = await response.json();
-
-    if (!data.matches.length) {
-      setMatch(null);
-      return;
-    }
-
-    const selected = matchId
-      ? data.matches.find((item) => item.id === matchId) ?? data.matches[0]
-      : data.matches.find((item) => item.id === 'demo') ?? data.matches[0];
-
-    setMatch(selected);
-    // Do not advance the replay cursor from a scoreboard snapshot: it may
-    // include deliveries this client has not received over the socket.
-  }, []);
-
   // Load the match and recent ball history.
   useEffect(() => {
     let cancelled = false;
@@ -497,6 +478,7 @@ function Dashboard({
   // Connect to the live WebSocket and resume from the last received sequence.
   useEffect(() => {
     if (!match) return;
+    summaryTriggeredSeq.current = 0;
 
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout>;
@@ -541,9 +523,14 @@ function Dashboard({
 
           lastSeq.current = ball.seq;
           setBalls((previous) => [ball, ...previous].slice(0, 50));
-
-          loadMatch(match!.id).catch(() => {
-            setError('Score refresh failed. Waiting for the next update.');
+          setMatch((previous) => {
+            if (!previous) return previous;
+            const nextScore = applyBallToScoreboard(previous.score, ball);
+            return {
+              ...previous,
+              battingTeam: ball.innings % 2 === 1 ? previous.teamA : previous.teamB,
+              score: nextScore,
+            };
           });
         } catch {
           // Ignore malformed WebSocket messages.
@@ -570,7 +557,7 @@ function Dashboard({
       clearTimeout(reconnectTimer);
       socket?.close();
     };
-  }, [match?.id, loadMatch]);
+  }, [match?.id]);
 
   // Determine the next over for which a prediction can be made.
   // When the second innings ends, the simulator has already advanced to a
@@ -793,6 +780,15 @@ function Dashboard({
       setSummaryLoading(false);
     }
   }
+
+  // Generate the recap as soon as a completed innings is present, including
+  // when a viewer reconnects after the final delivery.
+  useEffect(() => {
+    if (!match?.score.inningsComplete || !match.score.lastSeq) return;
+    if (summaryTriggeredSeq.current === match.score.lastSeq) return;
+    summaryTriggeredSeq.current = match.score.lastSeq;
+    void loadInningsSummary();
+  }, [match?.id, match?.score.inningsComplete, match?.score.lastSeq]);
 
   async function submitAsk(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1717,7 +1713,7 @@ function Dashboard({
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">AI match intelligence</p>
                   <h3 className="mt-1 text-xl font-black">Innings summary</h3>
-                  <p className="mt-1 text-sm text-gray-400">A grounded recap and three key highlights from recorded deliveries.</p>
+                  <p className="mt-1 text-sm text-gray-400">Automatically generated when an innings ends, with a grounded recap and three key highlights.</p>
                 </div>
                 <button type="button" onClick={loadInningsSummary} disabled={summaryLoading || !match} className="kb-ai-action rounded-xl px-5 py-3 text-sm font-black transition disabled:cursor-not-allowed disabled:opacity-50">
                   {summaryLoading ? 'Generating...' : inningsSummary ? 'Refresh summary' : 'Generate summary'}

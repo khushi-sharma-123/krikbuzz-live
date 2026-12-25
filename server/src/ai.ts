@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { SIM_OVERS } from './config.js';
 import { authenticate, userRateLimitKey } from './auth.js';
@@ -60,13 +59,17 @@ const providerRateLimitCounts = new Map<string, number>();
 async function groq(prompt: string, maxTokens = 120): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY is not configured');
+  const model = process.env.GROQ_AI_MODEL ?? process.env.GROQ_MODERATION_MODEL ?? 'openai/gpt-oss-120b';
+  const reasoning = model.includes('gpt-oss');
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: process.env.GROQ_AI_MODEL ?? process.env.GROQ_MODERATION_MODEL ?? 'openai/gpt-oss-120b',
+      model,
       temperature: 0.2,
-      max_tokens: maxTokens,
+      // Leave room for reasoning tokens, otherwise the answer can come back empty.
+      max_completion_tokens: reasoning ? maxTokens + 1000 : maxTokens,
+      ...(reasoning ? { reasoning_effort: 'low' } : {}),
       messages: [{ role: 'system', content: 'You are the concise AI assistant for a live cricket match centre. Use only the factual data supplied in the user message. Never invent players, scores, events, records, or statistics. If the data does not contain the answer, clearly say: "I cannot verify that from the available match data."' }, { role: 'user', content: prompt }],
     }),
     signal: AbortSignal.timeout(20000),
@@ -113,12 +116,13 @@ async function gemini(prompt: string, maxTokens = 300): Promise<string> {
 
 // Use Gemini first and Groq as fallback. A provider returning 429 is cooled down
 // so every queued ball does not immediately repeat a request against an exhausted quota.
-async function answerWithAi(prompt: string, maxTokens = 300): Promise<string> {
+async function answerWithAi(prompt: string, maxTokens = 300, preferred?: 'Gemini' | 'Groq'): Promise<string> {
   const errors: string[] = [];
   const providers: Array<{ name: string; configured: boolean; run: () => Promise<string> }> = [
     { name: 'Gemini', configured: Boolean(process.env.GEMINI_API_KEY), run: () => gemini(prompt, maxTokens) },
     { name: 'Groq', configured: Boolean(process.env.GROQ_API_KEY), run: () => groq(prompt, maxTokens) },
   ];
+  if (preferred) providers.sort((a, b) => Number(b.name === preferred) - Number(a.name === preferred));
 
   for (const provider of providers) {
     if (!provider.configured) continue;
@@ -186,86 +190,95 @@ function commentaryPrompt(ball: BallDTO): string {
 
 type CommentaryJob = { match_id: string; seq: number; payload: BallDTO; attempts: number };
 
+// One request covers several balls, so free-tier quotas last far longer.
+const COMMENTARY_INTERVAL_MS = Number(process.env.COMMENTARY_AI_INTERVAL_MS ?? 20000);
+const COMMENTARY_BATCH_SIZE = 10;
+const COMMENTARY_MAX_ATTEMPTS = 3;
+let lastCommentaryCallAt = 0;
+
+function batchPrompt(jobs: CommentaryJob[]): string {
+  // Sequence numbers are unique only within a match. Use a batch-local ID so
+  // two watched matches with the same seq cannot receive each other's line.
+  const deliveries = jobs.map((job, index) => commentaryPrompt(job.payload).split('Delivery facts: ')[1]
+    .replace('{', `{"id":${index + 1},`));
+  return `For EACH delivery below, write one lively, factual cricket commentary line of no more than 25 words. Use only the supplied facts. Do not invent field placements, intent, pressure, partnerships or match situation. Reply with exactly one row per delivery in the form id|commentary and nothing else.\n${deliveries.join('\n')}`;
+}
+
+export function parseCommentaryBatch(generated: string): Map<number, string> {
+  const lines = new Map<number, string>();
+  for (const row of generated.split('\n')) {
+    const found = row.match(/^\s*(\d+)\s*\|\s*(.+)$/);
+    if (found) lines.set(Number(found[1]), found[2].trim().split(/\s+/).slice(0, 25).join(' '));
+  }
+  return lines;
+}
+
 async function processCommentaryJob(): Promise<void> {
   const activeMatches = watchedMatchIds();
-  if (!activeMatches.length) return;
+  if (!activeMatches.length || Date.now() - lastCommentaryCallAt < COMMENTARY_INTERVAL_MS) return;
 
-  let client: PoolClient | undefined;
-  let job: CommentaryJob | undefined;
+  let jobs: CommentaryJob[] = [];
   try {
-    // Connection acquisition must be inside the worker's error boundary.
-    // A transient database outage should delay this job, not crash the server.
-    client = await pool.connect();
-    await client.query('BEGIN');
-    // Discard never-started jobs after the viewer has gone; retries remain eligible.
-    await client.query(
+    // Every query is inside the error boundary: a database outage must not crash the server.
+    // Discard never-started jobs that are too old to matter.
+    await pool.query(
       `update commentary_jobs
-       set status = 'completed', completed_at = now(),
-           last_error = 'Skipped: no viewers before commentary generation'
+       set status = 'completed', completed_at = now(), last_error = 'Skipped: too old'
        where status = 'pending' and attempts = 0
-         and created_at < now() - interval '30 seconds'`,
+         and created_at < now() - interval '60 seconds'`,
     );
-    const claimed = await client.query<CommentaryJob>(
-      `select match_id, seq, payload, attempts
-       from commentary_jobs
-       where match_id = any($1::text[])
-         and ((status = 'pending' and available_at <= now())
-           or (status = 'processing' and locked_until < now()))
-         and (attempts > 0 or created_at >= now() - interval '30 seconds')
-       order by created_at
-       limit 1
-       for update skip locked`,
-      [activeMatches],
-    );
-    if (!claimed.rows.length) {
-      await client.query('COMMIT');
-      return;
-    }
-    job = claimed.rows[0];
-    await client.query(
+    // Claim and lock in one statement, newest balls first.
+    const claimed = await pool.query<CommentaryJob>(
       `update commentary_jobs
        set status = 'processing', attempts = attempts + 1,
            locked_until = now() + interval '60 seconds'
-       where match_id = $1 and seq = $2`,
-      [job.match_id, job.seq],
+       where (match_id, seq) in (
+         select match_id, seq from commentary_jobs
+         where match_id = any($1::text[])
+           and ((status = 'pending' and available_at <= now())
+             or (status = 'processing' and locked_until < now()))
+         order by created_at desc
+         limit $2
+         for update skip locked)
+       returning match_id, seq, payload, attempts`,
+      [activeMatches, COMMENTARY_BATCH_SIZE],
     );
-    await client.query('COMMIT');
+    jobs = claimed.rows;
+    if (!jobs.length) return;
+    lastCommentaryCallAt = Date.now();
 
-    const generated = await answerWithAi(commentaryPrompt(job.payload), 70);
-    const commentary = generated.trim().split(/\s+/).slice(0, 25).join(' ');
-    if (!commentary) throw new Error('AI provider returned empty commentary');
+    const generated = await answerWithAi(
+      batchPrompt(jobs), 80 * jobs.length, process.env.GROQ_API_KEY ? 'Groq' : 'Gemini',
+    );
+    const lines = parseCommentaryBatch(generated);
 
-    await client.query('BEGIN');
-    await client.query(
-      'update balls set commentary = $1 where match_id = $2 and seq = $3',
-      [commentary, job.match_id, job.seq],
-    );
-    await client.query(
-      `update commentary_jobs
-       set status = 'completed', locked_until = null, last_error = null, completed_at = now()
-       where match_id = $1 and seq = $2`,
-      [job.match_id, job.seq],
-    );
-    await client.query('COMMIT');
-    emitCommentary({ type: 'commentary', matchId: job.match_id, seq: job.seq, commentary });
-  } catch (error) {
-    if (client) await client.query('ROLLBACK').catch(() => undefined);
-    if (job) {
-      const message = error instanceof Error ? error.message : String(error);
-      const retryDelaySeconds = commentaryRetryDelaySeconds(job.attempts + 1);
+    for (const [index, job] of jobs.entries()) {
+      const commentary = lines.get(index + 1);
+      // A ball the model skipped keeps its factual template line.
+      if (commentary) {
+        await pool.query('update balls set commentary = $1 where match_id = $2 and seq = $3', [commentary, job.match_id, job.seq]);
+        emitCommentary({ type: 'commentary', matchId: job.match_id, seq: job.seq, commentary });
+      }
       await pool.query(
         `update commentary_jobs
-         set status = 'pending', locked_until = null,
-             available_at = now() + ($3 * interval '1 second'), last_error = $4
+         set status = 'completed', locked_until = null, last_error = null, completed_at = now()
          where match_id = $1 and seq = $2`,
-        [job.match_id, job.seq, retryDelaySeconds, message.slice(0, 500)],
-      ).catch((saveError) => console.error('Could not reschedule AI commentary job', saveError));
-      console.warn('AI commentary generation failed; job queued for retry.', message);
-    } else {
-      console.error('Could not claim AI commentary job', error);
+        [job.match_id, job.seq],
+      );
     }
-  } finally {
-    client?.release();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn('AI commentary generation failed.', message);
+    for (const job of jobs) {
+      const giveUp = job.attempts >= COMMENTARY_MAX_ATTEMPTS;
+      await pool.query(
+        `update commentary_jobs
+         set status = $3, locked_until = null,
+             available_at = now() + ($4 * interval '1 second'), last_error = $5
+         where match_id = $1 and seq = $2`,
+        [job.match_id, job.seq, giveUp ? 'completed' : 'pending', commentaryRetryDelaySeconds(job.attempts), message.slice(0, 500)],
+      ).catch((saveError) => console.error('Could not reschedule AI commentary job', saveError));
+    }
   }
 }
 
@@ -275,7 +288,13 @@ export async function registerAiRoutes(app: FastifyInstance) {
   const worker = setInterval(() => {
     if (workerBusy) return;
     workerBusy = true;
-    void processCommentaryJob().finally(() => { workerBusy = false; });
+    void processCommentaryJob()
+      .catch((error: unknown) => {
+        // Keep unexpected worker failures from becoming unhandled rejections.
+        // A later interval tick can safely retry any jobs still pending/expired.
+        app.log.error({ err: error }, 'AI commentary worker crashed; it will retry on the next tick');
+      })
+      .finally(() => { workerBusy = false; });
   }, 500);
   worker.unref();
 
@@ -395,6 +414,47 @@ export async function registerAiRoutes(app: FastifyInstance) {
         };
       }
 
+      // Match status and common live-score questions are answered from SQL facts.
+      // These paths never depend on Gemini/Groq availability.
+      const currentScore = facts.currentScore as { runs: number; wickets: number; legal_balls: number };
+      const currentOvers = `${Math.floor(currentScore.legal_balls / 6)}.${currentScore.legal_balls % 6}`;
+      const currentRunRate = currentScore.legal_balls
+        ? Number((currentScore.runs * 6 / currentScore.legal_balls).toFixed(2))
+        : 0;
+      const topBatter = (facts.battingTotals as Array<{ batter: string; runs: number }>)[0];
+      const topBowler = (facts.bowlingTotals as Array<{ bowler: string; recorded_wickets: number }>)[0];
+
+      if (/\b(run rate|scoring rate|runs per over)\b/.test(question)) {
+        return {
+          answer: `The current innings run rate is ${currentRunRate.toFixed(2)} runs per over (${currentScore.runs} runs from ${currentOvers} overs).`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+      if (/\b(how is the match going|match update|give me an update|match situation|match status|what is happening)\b/.test(question)) {
+        const leaders = [
+          topBatter ? `${topBatter.batter} leads the batting in this game with ${topBatter.runs} run(s)` : '',
+          topBowler ? `${topBowler.bowler} has ${topBowler.recorded_wickets} recorded wicket event(s)` : '',
+        ].filter(Boolean).join('; ');
+        return {
+          answer: `The match is in innings ${facts.currentInnings ?? 1}: the current score is ${currentScore.runs}/${currentScore.wickets} after ${currentOvers} overs (run rate ${currentRunRate.toFixed(2)}). ${leaders ? `${leaders}.` : 'No individual figures are recorded yet.'}`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+      if (/\b(overs? played|how many overs|overs? bowled|overs? completed)\b/.test(question)) {
+        return {
+          answer: `${Math.floor(currentScore.legal_balls / 6)} complete over(s) and ${currentScore.legal_balls % 6} additional legal ball(s) have been bowled (${currentOvers} overs).`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+      if (/\b(last ball|latest delivery|what happened last)\b/.test(question) && latestDelivery) {
+        const runs = Number(latestDelivery.runs_bat ?? 0) + Number(latestDelivery.extras ?? 0);
+        const result = latestDelivery.wicket ? 'a wicket' : `${runs} run(s)`;
+        return {
+          answer: `The latest recorded delivery was over ${latestDelivery.over_number}, ball ${latestDelivery.ball_in_over}: ${latestDelivery.batter} faced ${latestDelivery.bowler} and the delivery added ${result}.`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
+      }
+
       // Answer questions that can be resolved exactly from stored data without
       // asking the model to guess or spending an AI request.
       // Future outcomes and exact future scores are not facts in the ball database.
@@ -442,6 +502,26 @@ export async function registerAiRoutes(app: FastifyInstance) {
         }
         const p = player.rows[0];
         return { answer: `${p.bowler} has ${p.recorded_wickets} recorded wicket event(s) attributed to their deliveries. The stored data does not identify dismissal types, so it cannot confirm the official bowler-credit total.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+      }
+
+      // Top-bowler questions are answered independently from batting leaders.
+      // The current schema records wicket events but not dismissal types, so describe
+      // these as recorded wicket events rather than official bowler-credit wickets.
+      if (/\b(top bowler|best bowler|leading bowler|most wickets|who has taken the most wickets|who took the most wickets)\b/.test(question)) {
+        const leaders = facts.bowlingTotals as Array<{ bowler: string; recorded_wickets: number }>;
+        if (!leaders.length || Number(leaders[0].recorded_wickets) === 0) {
+          return {
+            answer: 'No bowler has a recorded wicket event in this match yet.',
+            basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+          };
+        }
+        const highest = Number(leaders[0].recorded_wickets);
+        const tied = leaders.filter((item) => Number(item.recorded_wickets) === highest);
+        const names = tied.map((item) => item.bowler).join(' and ');
+        return {
+          answer: `${names} ${tied.length === 1 ? 'is' : 'are'} leading the bowling by recorded wicket events with ${highest} each. The stored data does not identify dismissal types, so it cannot confirm official bowler-credit wickets.`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
       }
 
       if (/top scorer|top run.?scorer|most runs|highest scorer/.test(question)) {
@@ -496,7 +576,12 @@ export async function registerAiRoutes(app: FastifyInstance) {
         return { answer, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       } catch (error) {
         req.log.error({ err: error }, 'ask match AI unavailable');
-        return reply.code(503).send({ error: 'ai_unavailable', message: 'Ask Match is temporarily unavailable. Please try again.' });
+        const s = facts.currentScore as { runs: number; wickets: number; legal_balls: number };
+        const top = (facts.battingTotals as Array<{ batter: string; runs: number }>)[0];
+        return {
+          answer: `I can't verify the answer to that question from the recorded match data. The current innings score is ${s.runs}/${s.wickets} after ${Math.floor(s.legal_balls / 6)}.${s.legal_balls % 6} overs.${top ? ` ${top.batter} is the top scorer with ${top.runs} run(s).` : ''} I won't guess at facts that are not stored.`,
+          basedOn: { game: facts.currentGame, innings: facts.currentInnings },
+        };
       }
     },
   );
