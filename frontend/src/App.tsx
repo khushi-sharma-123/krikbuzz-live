@@ -137,6 +137,11 @@ type Prediction = {
   created_at: string;
 };
 
+type PredictionHistoryItem = Prediction & {
+  actual_runs: number | null;
+  actual_bucket: PredictionBucket | null;
+};
+
 type LeaderboardEntry = {
   rank: number;
   user_id: string;
@@ -189,6 +194,8 @@ function Dashboard({
   const [predictionLoading, setPredictionLoading] = useState(false);
   const [predictionError, setPredictionError] = useState('');
   const [predictionMessage, setPredictionMessage] = useState('');
+  const [predictionHistory, setPredictionHistory] = useState<PredictionHistoryItem[]>([]);
+
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
@@ -630,6 +637,35 @@ function Dashboard({
     predictionInnings,
     predictionOver,
   ]);
+
+  // Keep settled prediction outcomes visible after the active over changes.
+  useEffect(() => {
+    if (!match) {
+      setPredictionHistory([]);
+      return;
+    }
+
+    let cancelled = false;
+    async function loadPredictionHistory() {
+      try {
+        const response = await authFetch(
+          `/api/matches/${match!.id}/predictions/me/history`,
+        );
+        if (!response.ok) throw new Error('Unable to load prediction history.');
+        const data: { predictions: PredictionHistoryItem[] } = await response.json();
+        if (!cancelled) setPredictionHistory(data.predictions ?? []);
+      } catch {
+        // Keep the last successful history visible during transient failures.
+      }
+    }
+
+    loadPredictionHistory();
+    const timer = window.setInterval(loadPredictionHistory, 4000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [match?.id]);
 
   // Load recent chat history for the selected match.
   useEffect(() => {
@@ -1433,6 +1469,45 @@ function Dashboard({
                   {predictionError}
                 </p>
               )}
+
+              <div className="mt-6 border-t border-white/10 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-bold text-white">Your prediction history</h4>
+                  <span className="text-xs text-gray-500">Latest 20 overs</span>
+                </div>
+                {predictionHistory.length === 0 ? (
+                  <p className="mt-3 rounded-xl bg-white/5 p-4 text-sm text-gray-400">
+                    Your submitted predictions and results will appear here.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    {predictionHistory.map((item) => (
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/15 p-3">
+                        <div>
+                          <p className="text-sm font-semibold text-white">
+                            Innings {item.innings} · Over {item.over + 1}
+                          </p>
+                          <p className="mt-1 text-xs text-gray-400">
+                            Picked {item.bucket}
+                            {item.actual_runs !== null ? ` · Actual ${item.actual_runs} runs (${item.actual_bucket})` : ' · Waiting for over to finish'}
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          {item.points === null ? (
+                            <span className="text-xs font-semibold text-amber-300">Pending</span>
+                          ) : item.points === 10 ? (
+                            <span className="text-sm font-bold text-emerald-300">Correct · +10 pts</span>
+                          ) : item.points === 3 ? (
+                            <span className="text-sm font-bold text-amber-300">Close · +3 pts</span>
+                          ) : (
+                            <span className="text-sm font-bold text-rose-300">Incorrect · 0 pts</span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
 
             {/* Leaderboard */}
