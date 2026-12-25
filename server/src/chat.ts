@@ -10,6 +10,32 @@ const bodySchema = z.object({
 
 type ModerationResult = { allowed: boolean; reason?: string };
 
+type ChatLimitState = { windowStartedAt: number; count: number; blockedUntil: number };
+
+export function createChatRateLimiter(now: () => number = Date.now) {
+  const users = new Map<string, ChatLimitState>();
+  return (userId: string) => {
+    const currentTime = now();
+    let state = users.get(userId);
+    if (state?.blockedUntil && currentTime < state.blockedUntil) {
+      return { allowed: false, retryAfterSeconds: Math.ceil((state.blockedUntil - currentTime) / 1000) };
+    }
+    if (!state || currentTime - state.windowStartedAt >= 10_000 || state.blockedUntil) {
+      state = { windowStartedAt: currentTime, count: 0, blockedUntil: 0 };
+    }
+    state.count += 1;
+    if (state.count > 5) {
+      state.blockedUntil = currentTime + 60_000;
+      users.set(userId, state);
+      return { allowed: false, retryAfterSeconds: 60 };
+    }
+    users.set(userId, state);
+    return { allowed: true, retryAfterSeconds: 0 };
+  };
+}
+
+const checkChatRateLimit = createChatRateLimiter();
+
 async function moderateWithGroq(text: string): Promise<ModerationResult> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
@@ -82,8 +108,17 @@ export function parseModerationContent(content: string): ModerationResult {
 export async function registerChatRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>(
     '/api/matches/:id/chat',
-    { preHandler: authenticate, config: { rateLimit: { max: 5, timeWindow: '10 seconds', keyGenerator: userRateLimitKey } } },
+    { preHandler: authenticate },
     async (req, reply) => {
+      const limit = checkChatRateLimit(req.user.sub);
+      if (!limit.allowed) {
+        reply.header('retry-after', String(limit.retryAfterSeconds));
+        return reply.code(429).send({
+          error: 'rate_limit_exceeded',
+          message: 'You have reached the chat limit. Please try again in 1 minute.',
+          retryAfterSeconds: limit.retryAfterSeconds,
+        });
+      }
       const parsed = bodySchema.safeParse(req.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'invalid_input', details: parsed.error.issues });
