@@ -25,7 +25,7 @@ A full-stack live cricket match centre with real-time ball updates, fan predicti
 - Backend: Node.js, TypeScript, Fastify, WebSockets.
 - Database: PostgreSQL using pg and SQL schema setup.
 - Live event distribution: in-process event bus, with optional Redis Pub/Sub for multi-instance fan-out.
-- AI: Groq API.
+- AI: Google Gemini for Ask Match and generated commentary, with Groq fallback; Groq also handles chat moderation.
 - Validation and tests: Zod and Node.js built-in test runner.
 
 ## Repository layout
@@ -41,7 +41,8 @@ krikbuzz-live/
 - Node.js 20 or newer (use a current LTS release).
 - npm.
 - PostgreSQL database.
-- Groq API key for AI moderation, commentary, and Ask Match.
+- Groq API key for chat moderation and AI fallback.
+- Gemini API key for primary Ask Match and AI commentary responses.
 - Redis is optional for local single-instance development and required for shared live-event fan-out across multiple backend instances.
 
 ## Local setup
@@ -65,10 +66,11 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=replace-with-a-strong-admin-password
 GROQ_API_KEY=your-groq-api-key
 GROQ_MODERATION_MODEL=openai/gpt-oss-120b
-# Optional: separate model for commentary and Ask Match
+# Groq is used for chat moderation and as the AI fallback
 GROQ_AI_MODEL=openai/gpt-oss-120b
-# Optional: minimum interval between AI commentary calls (default 10000 ms)
-AI_COMMENTARY_INTERVAL_MS=10000
+GEMINI_API_KEY=your-gemini-api-key
+# Gemini is tried first for Ask Match and generated commentary
+GEMINI_AI_MODEL=gemini-3.5-flash-lite
 # Optional: enable cross-instance live events with a Redis connection URL
 # REDIS_URL=rediss://default:YOUR_PASSWORD@YOUR_REDIS_HOST:6379
 SIM_AUTOSTART=true
@@ -158,7 +160,7 @@ From server/:
 npm test
 ~~~
 
-The automated suite covers authentication, push configuration and subscription authorization, admin-only scoring and simulation authorization, match and ball replay APIs, prediction validation and leaderboard, chat validation/history, grounded Ask Match behavior, and ordered WebSocket delivery/reconnect replay.
+The automated suite covers authentication, push configuration and subscription authorization, admin-only scoring and simulation authorization, match and ball replay APIs, cricket scoring and extras validation, prediction validation and leaderboard, chat validation/history/rate limiting/moderation parsing, and grounded Ask Match refusal cases. WebSocket delivery and reconnect replay are checked by the separate integration commands below.
 
 For live WebSocket integration checks (backend running, PostgreSQL configured, and admin credentials in `server/.env`):
 
@@ -167,7 +169,7 @@ npm run test:websocket
 npm run test:websocket:load
 ~~~
 
-The first command verifies reconnect replay and two-client fan-out. The second connects 50 clients and reports delivery count, p95/max end-to-end latency, and duplicate deliveries. Both create and remove a temporary match. Run `npm run test:redis` separately to verify cross-instance Redis fan-out.
+The first command verifies reconnect replay and two-client fan-out. The second connects 50 clients and reports delivery count, p95/max latency measured from the server's broadcast start to client receipt, and duplicate deliveries. Both create and remove a temporary match. Run `npm run test:redis` separately to verify cross-instance Redis fan-out.
 
 ## Deployment notes
 
