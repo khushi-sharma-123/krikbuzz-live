@@ -196,6 +196,21 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.equal(invalidMessage.status, 400);
   });
 
+  await t.test('chat rate limit allows five requests and rejects the sixth within ten seconds', async () => {
+    const responses = [];
+    for (let i = 0; i < 6; i++) {
+      responses.push(await request(`/api/matches/${matchId}/chat`, {
+        method: 'POST',
+        body: JSON.stringify({ text: '   ' }),
+      }));
+    }
+    assert.deepEqual(
+      responses.map((response) => response.status),
+      [400, 400, 400, 400, 400, 429],
+      'the sixth chat request in the window must be rate limited before message validation',
+    );
+  });
+
   await t.test('Ask Match returns stored score facts without requiring an AI call', async () => {
     const response = await request(`/api/matches/${matchId}/ask`, {
       method: 'POST',
