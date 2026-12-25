@@ -47,7 +47,7 @@ test('batched commentary uses unique batch IDs even when matches share ball sequ
   const parsed = parseCommentaryBatch([
     '1|A batter drives the first delivery for four.',
     '2|The second match records a wicket on its first delivery.',
-  ].join('\\n'));
+  ].join('\n'));
 
   assert.equal(parsed.size, 2);
   assert.match(parsed.get(1), /drives the first delivery/);
