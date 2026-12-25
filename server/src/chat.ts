@@ -96,13 +96,21 @@ async function moderateWithGroq(text: string): Promise<ModerationResult> {
   return parseModerationContent(content);
 }
 
+const moderationResponseSchema = z.object({
+  allowed: z.boolean(),
+  reason: z.string().max(160).optional(),
+}).strict();
+
 export function parseModerationContent(content: string): ModerationResult {
-  const parsed = JSON.parse(content) as { allowed?: unknown; reason?: unknown };
-  if (typeof parsed.allowed !== 'boolean') throw new Error('Invalid moderation response');
-  return {
-    allowed: parsed.allowed,
-    reason: typeof parsed.reason === 'string' ? parsed.reason.slice(0, 160) : undefined,
-  };
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    throw new Error('Invalid moderation response');
+  }
+  const parsed = moderationResponseSchema.safeParse(value);
+  if (!parsed.success) throw new Error('Invalid moderation response');
+  return { allowed: parsed.data.allowed, reason: parsed.data.reason };
 }
 
 export async function registerChatRoutes(app: FastifyInstance) {
