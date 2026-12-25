@@ -172,6 +172,8 @@ export async function registerManualScoringRoutes(app: FastifyInstance, sim: Sim
       }
 
       if (committedBall) {
+        // Expose the exact server-side broadcast start for the local load-test harness.
+        reply.header('x-ball-broadcast-at', String(Date.now()));
         emitBall(committedBall);
         if (committedBall.wicket) void notifyWicket(committedBall).catch((err) => req.log.error({ err }, 'wicket notification failed'));
         void settlePredictionForBall(committedBall).catch((err) => {
