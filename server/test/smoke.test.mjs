@@ -237,6 +237,23 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     assert.match(data.answer, /current innings score is/i);
   });
 
+  await t.test('Ask Match identifies the teams without requiring an AI provider', async () => {
+    const matchesResponse = await request('/api/matches');
+    assert.equal(matchesResponse.status, 200);
+    const matches = await matchesResponse.json();
+    const match = matches.find((item) => item.id === matchId);
+    assert.ok(match, 'demo match should be listed');
+
+    const response = await request(`/api/matches/${matchId}/ask`, {
+      method: 'POST',
+      body: JSON.stringify({ question: 'Who is playing?' }),
+    });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.match(data.answer, new RegExp(match.team_a, 'i'));
+    assert.match(data.answer, new RegExp(match.team_b, 'i'));
+  });
+
   await t.test('Ask Match refuses unsupported future and unrecorded match facts', async () => {
     const questions = [
       {
