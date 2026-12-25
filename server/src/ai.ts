@@ -277,7 +277,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
       const question = parsed.data.question.toLowerCase();
       const latestDelivery = recent.rows[recent.rows.length - 1] as { batter?: string; bowler?: string; runs_bat?: number; extras?: number; wicket?: boolean; over_number?: number; ball_in_over?: number } | undefined;
 
-      if (/\\b(who is playing|which teams? (?:are )?playing|who is playing in this match|which sides? (?:are )?playing|teams? playing)\\b/.test(question)) {
+      if (/\b(who is playing|which teams? (?:are )?playing|who is playing in this match|which sides? (?:are )?playing|teams? playing)\b/.test(question)) {
         const { team_a: teamA, team_b: teamB } = matchResult.rows[0];
         return {
           answer: `${teamA} and ${teamB} are playing in this match.`,
