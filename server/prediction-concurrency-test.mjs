@@ -37,8 +37,6 @@ test('prediction concurrency and over-locking integration', async (t) => {
 
   let matchId;
   let adminToken;
-  let simulatorWasRunning = false;
-  const userEmails = [];
 
   try {
     const login = await api('/api/auth/login', {
@@ -114,7 +112,8 @@ test('prediction concurrency and over-locking integration', async (t) => {
       await pool.query('delete from balls where match_id = $1', [matchId]).catch(() => undefined);
       await pool.query('delete from matches where id = $1', [matchId]).catch(() => undefined);
     }
-    if (adminToken) {
+    await pool.query("delete from users where email like 'prediction-race-%'").catch(() => undefined);
+    if (adminToken && process.env.SIM_AUTOSTART !== 'false') {
       await api('/api/matches/demo/simulate', {
         method: 'POST',
         body: JSON.stringify({ action: 'start' }),
