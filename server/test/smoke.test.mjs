@@ -240,7 +240,9 @@ test('Krikbuzz Live API smoke tests', async (t) => {
   await t.test('Ask Match identifies the teams without requiring an AI provider', async () => {
     const matchesResponse = await request('/api/matches');
     assert.equal(matchesResponse.status, 200);
-    const matches = await matchesResponse.json();
+    const matchesData = await matchesResponse.json();
+    const matches = matchesData.matches;
+    assert.ok(Array.isArray(matches), 'matches endpoint should return a matches array');
     const match = matches.find((item) => item.id === matchId);
     assert.ok(match, 'demo match should be listed');
 
@@ -250,8 +252,8 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     });
     assert.equal(response.status, 200);
     const data = await response.json();
-    assert.match(data.answer, new RegExp(match.team_a, 'i'));
-    assert.match(data.answer, new RegExp(match.team_b, 'i'));
+    assert.match(data.answer, new RegExp(match.teamA, 'i'));
+    assert.match(data.answer, new RegExp(match.teamB, 'i'));
   });
 
   await t.test('Ask Match refuses unsupported future and unrecorded match facts', async () => {
