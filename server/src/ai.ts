@@ -507,7 +507,7 @@ export async function registerAiRoutes(app: FastifyInstance) {
       // Top-bowler questions are answered independently from batting leaders.
       // The current schema records wicket events but not dismissal types, so describe
       // these as recorded wicket events rather than official bowler-credit wickets.
-      if (/\\b(top bowler|best bowler|leading bowler|most wickets|who has taken the most wickets|who took the most wickets)\\b/.test(question)) {
+      if (/\b(top bowler|best bowler|leading bowler|most wickets|who has taken the most wickets|who took the most wickets)\b/.test(question)) {
         const leaders = facts.bowlingTotals as Array<{ bowler: string; recorded_wickets: number }>;
         if (!leaders.length || Number(leaders[0].recorded_wickets) === 0) {
           return {
