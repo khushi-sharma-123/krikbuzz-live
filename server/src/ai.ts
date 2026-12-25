@@ -116,15 +116,16 @@ async function gemini(prompt: string, maxTokens = 300): Promise<string> {
 
 // Use Gemini first and Groq as fallback. A provider returning 429 is cooled down
 // so every queued ball does not immediately repeat a request against an exhausted quota.
-async function answerWithAi(prompt: string, maxTokens = 300, only?: 'Gemini' | 'Groq'): Promise<string> {
+async function answerWithAi(prompt: string, maxTokens = 300, preferred?: 'Gemini' | 'Groq'): Promise<string> {
   const errors: string[] = [];
   const providers: Array<{ name: string; configured: boolean; run: () => Promise<string> }> = [
     { name: 'Gemini', configured: Boolean(process.env.GEMINI_API_KEY), run: () => gemini(prompt, maxTokens) },
     { name: 'Groq', configured: Boolean(process.env.GROQ_API_KEY), run: () => groq(prompt, maxTokens) },
   ];
+  if (preferred) providers.sort((a, b) => Number(b.name === preferred) - Number(a.name === preferred));
 
   for (const provider of providers) {
-    if (!provider.configured || (only && provider.name !== only)) continue;
+    if (!provider.configured) continue;
     const remaining = providerCooldown.remainingMs(provider.name);
     if (remaining > 0) {
       errors.push(`${provider.name} cooling down for ${Math.ceil(remaining / 1000)}s`);
