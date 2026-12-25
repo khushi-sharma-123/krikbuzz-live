@@ -521,11 +521,22 @@ function Dashboard({
 
           lastSeq.current = ball.seq;
           setBalls((previous) => [ball, ...previous].slice(0, 50));
-          setMatch((previous) => previous ? {
-            ...previous,
-            battingTeam: ball.innings % 2 === 1 ? previous.teamA : previous.teamB,
-            score: applyBallToScoreboard(previous.score, ball),
-          } : previous);
+          let inningsJustEnded = false;
+          setMatch((previous) => {
+            if (!previous) return previous;
+            const nextScore = applyBallToScoreboard(previous.score, ball);
+            inningsJustEnded = nextScore.inningsComplete;
+            return {
+              ...previous,
+              battingTeam: ball.innings % 2 === 1 ? previous.teamA : previous.teamB,
+              score: nextScore,
+            };
+          });
+          // The summary endpoint snapshots the completed innings immediately.
+          // A short delay lets the score update render before the summary request.
+          if (inningsJustEnded) {
+            window.setTimeout(() => { void loadInningsSummary(); }, 750);
+          }
         } catch {
           // Ignore malformed WebSocket messages.
         }
@@ -1698,7 +1709,7 @@ function Dashboard({
                 <div>
                   <p className="text-[10px] font-black uppercase tracking-[0.22em] text-emerald-300">AI match intelligence</p>
                   <h3 className="mt-1 text-xl font-black">Innings summary</h3>
-                  <p className="mt-1 text-sm text-gray-400">A grounded recap and three key highlights from recorded deliveries.</p>
+                  <p className="mt-1 text-sm text-gray-400">Automatically generated when an innings ends, with a grounded recap and three key highlights.</p>
                 </div>
                 <button type="button" onClick={loadInningsSummary} disabled={summaryLoading || !match} className="kb-ai-action rounded-xl px-5 py-3 text-sm font-black transition disabled:cursor-not-allowed disabled:opacity-50">
                   {summaryLoading ? 'Generating...' : inningsSummary ? 'Refresh summary' : 'Generate summary'}
