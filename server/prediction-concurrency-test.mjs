@@ -5,6 +5,7 @@ import pg from 'pg';
 
 const baseUrl = (process.env.TEST_BASE_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
+const createdEmails = [];
 
 async function api(path, options = {}, token) {
   return fetch(`${baseUrl}${path}`, {
@@ -19,6 +20,7 @@ async function api(path, options = {}, token) {
 
 async function signup(label) {
   const email = `prediction-race-${label}-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`;
+  createdEmails.push(email);
   const response = await api('/api/auth/signup', {
     method: 'POST',
     body: JSON.stringify({
@@ -38,7 +40,6 @@ test('prediction concurrency and over-locking integration', async (t) => {
 
   let matchId;
   let adminToken;
-  const testEmails = [];
 
   try {
     const login = await api('/api/auth/login', {
@@ -67,7 +68,6 @@ test('prediction concurrency and over-locking integration', async (t) => {
       signup('b'),
       signup('late'),
     ]);
-    testEmails.push(sameFan.email, fanA.email, fanB.email, lateFan.email);
 
     await t.test('two simultaneous submissions from the same fan create exactly one prediction', async () => {
       const payload = { innings: 1, over: 0, bucket: '6-10' };
@@ -80,7 +80,7 @@ test('prediction concurrency and over-locking integration', async (t) => {
       assert.equal((await rejected.json()).error, 'already_predicted');
       const count = await pool.query(
         'select count(*)::int as count from predictions where match_id = $1 and user_id = (select id from users where email like $2 limit 1)',
-        [matchId, 'prediction-race-same-%'],
+        [matchId, sameFan.email],
       );
       assert.equal(count.rows[0].count, 1, 'database must contain one row for the same fan and over');
     });
@@ -115,8 +115,8 @@ test('prediction concurrency and over-locking integration', async (t) => {
       await pool.query('delete from balls where match_id = $1', [matchId]).catch(() => undefined);
       await pool.query('delete from matches where id = $1', [matchId]).catch(() => undefined);
     }
-    if (testEmails.length) {
-      await pool.query('delete from users where email = any($1::text[])', [testEmails]).catch(() => undefined);
+    if (createdEmails.length) {
+      await pool.query('delete from users where email = any($1::text[])', [createdEmails]).catch(() => undefined);
     }
     if (adminToken && process.env.SIM_AUTOSTART !== 'false') {
       await api('/api/matches/demo/simulate', {
