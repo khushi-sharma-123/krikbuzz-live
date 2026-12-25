@@ -195,6 +195,7 @@ function Dashboard({
   const [predictionError, setPredictionError] = useState('');
   const [predictionMessage, setPredictionMessage] = useState('');
   const [predictionHistory, setPredictionHistory] = useState<PredictionHistoryItem[]>([]);
+  const [showAllPredictionHistory, setShowAllPredictionHistory] = useState(false);
 
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -1480,32 +1481,44 @@ function Dashboard({
                     Your submitted predictions and results will appear here.
                   </p>
                 ) : (
-                  <div className="mt-3 space-y-2">
-                    {predictionHistory.map((item) => (
-                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/15 p-3">
-                        <div>
-                          <p className="text-sm font-semibold text-white">
-                            Innings {item.innings} · Over {item.over + 1}
-                          </p>
-                          <p className="mt-1 text-xs text-gray-400">
-                            Picked {item.bucket}
-                            {item.actual_runs !== null ? ` · Actual ${item.actual_runs} runs (${item.actual_bucket})` : ' · Waiting for over to finish'}
-                          </p>
+                  <>
+                    <div className="mt-3 space-y-2">
+                      {predictionHistory.slice(0, showAllPredictionHistory ? predictionHistory.length : 3).map((item) => (
+                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/15 p-3">
+                          <div>
+                            <p className="text-sm font-semibold text-white">
+                              Innings {item.innings} · Over {item.over + 1}
+                            </p>
+                            <p className="mt-1 text-xs text-gray-400">
+                              Picked {item.bucket}
+                              {item.actual_runs !== null ? ` · Actual ${item.actual_runs} runs (${item.actual_bucket})` : ' · Waiting for over to finish'}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            {item.points === null ? (
+                              <span className="text-xs font-semibold text-amber-300">Pending</span>
+                            ) : item.points === 10 ? (
+                              <span className="text-sm font-bold text-emerald-300">Correct · +10 pts</span>
+                            ) : item.points === 3 ? (
+                              <span className="text-sm font-bold text-amber-300">Close · +3 pts</span>
+                            ) : (
+                              <span className="text-sm font-bold text-rose-300">Incorrect · 0 pts</span>
+                            )}
+                          </div>
                         </div>
-                        <div className="text-right">
-                          {item.points === null ? (
-                            <span className="text-xs font-semibold text-amber-300">Pending</span>
-                          ) : item.points === 10 ? (
-                            <span className="text-sm font-bold text-emerald-300">Correct · +10 pts</span>
-                          ) : item.points === 3 ? (
-                            <span className="text-sm font-bold text-amber-300">Close · +3 pts</span>
-                          ) : (
-                            <span className="text-sm font-bold text-rose-300">Incorrect · 0 pts</span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                    {predictionHistory.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllPredictionHistory((value) => !value)}
+                        aria-expanded={showAllPredictionHistory}
+                        className="mt-3 rounded-lg border border-emerald-300/25 bg-emerald-300/10 px-4 py-2 text-sm font-semibold text-emerald-200 transition hover:bg-emerald-300/15"
+                      >
+                        {showAllPredictionHistory ? 'Show less' : `Show more (${predictionHistory.length - 3})`}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </section>
