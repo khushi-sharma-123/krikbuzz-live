@@ -54,7 +54,9 @@ test('prediction concurrency and over-locking integration', async (t) => {
       body: JSON.stringify({ action: 'stop' }),
     }, adminToken);
     assert.equal(stop.status, 200, 'demo simulator must pause during the race test');
-    const game = (await stop.json()).game;
+    await stop.json();
+    // This isolated test match is not driven by the demo simulator.
+    const game = 1;
 
     matchId = `prediction-race-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     await pool.query(
