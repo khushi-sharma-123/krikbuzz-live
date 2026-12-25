@@ -363,6 +363,38 @@ export async function registerPredictionRoutes(
     },
   );
 
+  // Recent prediction history for the logged-in fan, including settled outcomes.
+  app.get<{ Params: { id: string } }>(
+    '/api/matches/:id/predictions/me/history',
+    { preHandler: authenticate },
+    async (req) => {
+      const result = await pool.query(
+        `select
+           p.id, p.game, p.innings, p.over, p.bucket, p.points, p.created_at,
+           case when p.points is null then null
+             else coalesce(sum(b.runs_bat + b.extras), 0)::int
+           end as actual_runs,
+           case when p.points is null then null
+             when coalesce(sum(b.runs_bat + b.extras), 0) <= 5 then '0-5'
+             when coalesce(sum(b.runs_bat + b.extras), 0) <= 10 then '6-10'
+             else '11+'
+           end as actual_bucket
+         from predictions p
+         left join balls b
+           on b.match_id = p.match_id
+          and b.game = p.game
+          and b.innings = p.innings
+          and b.over = p.over
+         where p.user_id = $1 and p.match_id = $2
+         group by p.id
+         order by p.game desc, p.innings desc, p.over desc
+         limit 20`,
+        [req.user.sub, req.params.id],
+      );
+      return { predictions: result.rows };
+    },
+  );
+
   // Public leaderboard for a match.
   app.get<{ Params: { id: string } }>(
     '/api/matches/:id/leaderboard',
