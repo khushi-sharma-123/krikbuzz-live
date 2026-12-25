@@ -221,6 +221,10 @@ test('Krikbuzz Live API smoke tests', async (t) => {
       [400, 400, 400, 400, 400, 429],
       'the sixth chat request in the window must be rate limited before message validation',
     );
+    assert.equal(responses[5].headers.get('retry-after'), '60');
+    const limited = await responses[5].json();
+    assert.equal(limited.error, 'rate_limit_exceeded');
+    assert.match(limited.message, /try again in 1 minute/i);
   });
 
   await t.test('Ask Match returns stored score facts without requiring an AI call', async () => {
