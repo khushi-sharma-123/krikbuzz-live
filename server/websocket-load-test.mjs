@@ -9,8 +9,9 @@ const baseUrl = (process.env.TEST_BASE_URL ?? 'http://127.0.0.1:3000').replace(/
 const wsBaseUrl = process.env.TEST_WS_URL ?? baseUrl.replace(/^http/, 'ws') + '/ws';
 const CLIENT_COUNT = 50;
 
-async function connectClient(url) {
+async function connectClient(url, onCreate) {
   const socket = new WebSocket(url);
+  onCreate?.(socket);
   await Promise.race([
     new Promise((resolve, reject) => {
       socket.addEventListener('open', resolve, { once: true });
@@ -72,10 +73,10 @@ test('50 connected WebSocket clients receive one live ball within one second', a
 
     const connected = await Promise.all(
       Array.from({ length: CLIENT_COUNT }, () =>
-        connectClient(wsBaseUrl + '?matchId=' + encodeURIComponent(matchId) + '&since=0'),
+        connectClient(wsBaseUrl + '?matchId=' + encodeURIComponent(matchId) + '&since=0', (socket) => sockets.push(socket)),
       ),
     );
-    sockets.push(...connected);
+    assert.equal(connected.length, CLIENT_COUNT);
     assert.equal(sockets.length, CLIENT_COUNT);
     
     // Attach all listeners before publishing the ball so no client can miss the event.
