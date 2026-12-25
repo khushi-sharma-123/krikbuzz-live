@@ -252,19 +252,8 @@ export async function registerPredictionRoutes(
           return reply.code(409).send({ error: 'no_active_over' });
         }
 
-        if (innings !== activeInnings || over !== expectedOver) {
-          await client.query('ROLLBACK');
-          return reply.code(409).send({
-            error: 'prediction_not_open',
-            message: 'Predictions are only accepted for the next over.',
-            expected: {
-              innings: activeInnings,
-              over: expectedOver,
-            },
-          });
-        }
-
-        // Extra safety check: the requested over must not have started.
+        // Check the requested over first so a prediction for an already-started
+        // over receives the precise lock error, even if the next open over moved on.
         const started = await client.query(
           `select 1 from balls
            where match_id = $1 and game = $2
@@ -277,6 +266,18 @@ export async function registerPredictionRoutes(
           await client.query('ROLLBACK');
           return reply.code(409).send({
             error: 'over_already_started',
+          });
+        }
+
+        if (innings !== activeInnings || over !== expectedOver) {
+          await client.query('ROLLBACK');
+          return reply.code(409).send({
+            error: 'prediction_not_open',
+            message: 'Predictions are only accepted for the next over.',
+            expected: {
+              innings: activeInnings,
+              over: expectedOver,
+            },
           });
         }
 
