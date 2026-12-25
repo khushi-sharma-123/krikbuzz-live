@@ -288,7 +288,13 @@ export async function registerAiRoutes(app: FastifyInstance) {
   const worker = setInterval(() => {
     if (workerBusy) return;
     workerBusy = true;
-    void processCommentaryJob().finally(() => { workerBusy = false; });
+    void processCommentaryJob()
+      .catch((error: unknown) => {
+        // Keep unexpected worker failures from becoming unhandled rejections.
+        // A later interval tick can safely retry any jobs still pending/expired.
+        app.log.error({ err: error }, 'AI commentary worker crashed; it will retry on the next tick');
+      })
+      .finally(() => { workerBusy = false; });
   }, 500);
   worker.unref();
 
