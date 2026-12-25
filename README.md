@@ -25,7 +25,7 @@ A full-stack live cricket match centre with real-time ball updates, fan predicti
 - Backend: Node.js, TypeScript, Fastify, WebSockets.
 - Database: PostgreSQL using pg and SQL schema setup.
 - Live event distribution: in-process event bus, with optional Redis Pub/Sub for multi-instance fan-out.
-- AI: Google Gemini for Ask Match and generated commentary, with Groq fallback; Groq also handles chat moderation.
+- AI: Google Gemini is primary for Ask Match and innings summaries. Batched ball commentary prefers Groq to conserve Gemini quota and falls back to Gemini if Groq is unavailable or rate-limited. Groq also handles chat moderation.
 - Validation and tests: Zod and Node.js built-in test runner.
 
 ## Repository layout
@@ -66,10 +66,10 @@ ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=replace-with-a-strong-admin-password
 GROQ_API_KEY=your-groq-api-key
 GROQ_MODERATION_MODEL=openai/gpt-oss-120b
-# Groq is used for chat moderation and as the AI fallback
+# Groq handles chat moderation and is preferred for batched commentary; Gemini remains its fallback
 GROQ_AI_MODEL=openai/gpt-oss-120b
 GEMINI_API_KEY=your-gemini-api-key
-# Gemini is tried first for Ask Match and generated commentary
+# Gemini is primary for Ask Match and innings summaries, and fallback for batched commentary
 GEMINI_AI_MODEL=gemini-3.5-flash-lite
 # Optional: enable cross-instance live events with a Redis connection URL
 # REDIS_URL=rediss://default:YOUR_PASSWORD@YOUR_REDIS_HOST:6379
