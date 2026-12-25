@@ -431,19 +431,18 @@ export async function registerAiRoutes(app: FastifyInstance) {
         };
       }
       if (/\b(how is the match going|match update|give me an update|match situation|match status|what is happening)\b/.test(question)) {
-        const battingTeam = facts.currentInnings === 2 ? matchResult.rows[0].team_b : matchResult.rows[0].team_a;
         const leaders = [
-          topBatter ? `${topBatter.batter} leads the batting with ${topBatter.runs} run(s)` : '',
+          topBatter ? `${topBatter.batter} leads the batting in this game with ${topBatter.runs} run(s)` : '',
           topBowler ? `${topBowler.bowler} has ${topBowler.recorded_wickets} recorded wicket event(s)` : '',
         ].filter(Boolean).join('; ');
         return {
-          answer: `${battingTeam} are batting in innings ${facts.currentInnings ?? 1} and have ${currentScore.runs}/${currentScore.wickets} after ${currentOvers} overs (run rate ${currentRunRate.toFixed(2)}). ${leaders ? `${leaders}.` : 'No individual figures are recorded yet.'}`,
+          answer: `The match is in innings ${facts.currentInnings ?? 1}: the current score is ${currentScore.runs}/${currentScore.wickets} after ${currentOvers} overs (run rate ${currentRunRate.toFixed(2)}). ${leaders ? `${leaders}.` : 'No individual figures are recorded yet.'}`,
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
       if (/\b(overs? played|how many overs|overs? bowled|overs? completed)\b/.test(question)) {
         return {
-          answer: `${currentOvers} overs have been completed in the current innings.`,
+          answer: `${Math.floor(currentScore.legal_balls / 6)} complete over(s) and ${currentScore.legal_balls % 6} additional legal ball(s) have been bowled (${currentOvers} overs).`,
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
