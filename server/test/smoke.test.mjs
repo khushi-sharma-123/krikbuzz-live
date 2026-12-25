@@ -254,6 +254,20 @@ test('Krikbuzz Live API smoke tests', async (t) => {
   });
 
   await t.test('Ask Match distinguishes the top scorer from the top bowler without AI', async () => {
+    // Ask Match is rate-limited per user. Give this test its own account so
+    // the expanded question coverage does not consume another test's quota.
+    const isolatedAccount = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: `ask-leaders-${Date.now()}-${Math.random().toString(16).slice(2)}@example.com`,
+        password,
+        name: 'Ask Match Leaders Test',
+      }),
+    });
+    assert.equal(isolatedAccount.status, 201);
+    token = (await isolatedAccount.json()).token;
+
     const ask = async (question) => {
       const response = await request(`/api/matches/${matchId}/ask`, {
         method: 'POST',
