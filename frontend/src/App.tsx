@@ -478,6 +478,7 @@ function Dashboard({
   // Connect to the live WebSocket and resume from the last received sequence.
   useEffect(() => {
     if (!match) return;
+    summaryTriggeredSeq.current = 0;
 
     let socket: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout>;
