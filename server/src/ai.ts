@@ -424,13 +424,13 @@ export async function registerAiRoutes(app: FastifyInstance) {
       const topBatter = (facts.battingTotals as Array<{ batter: string; runs: number }>)[0];
       const topBowler = (facts.bowlingTotals as Array<{ bowler: string; recorded_wickets: number }>)[0];
 
-      if (/\\b(run rate|scoring rate|runs per over)\\b/.test(question)) {
+      if (/\b(run rate|scoring rate|runs per over)\b/.test(question)) {
         return {
           answer: `The current innings run rate is ${currentRunRate.toFixed(2)} runs per over (${currentScore.runs} runs from ${currentOvers} overs).`,
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
-      if (/\\b(how is the match going|match update|give me an update|match situation|match status|what is happening)\\b/.test(question)) {
+      if (/\b(how is the match going|match update|give me an update|match situation|match status|what is happening)\b/.test(question)) {
         const battingTeam = facts.currentInnings === 2 ? matchResult.rows[0].team_b : matchResult.rows[0].team_a;
         const leaders = [
           topBatter ? `${topBatter.batter} leads the batting with ${topBatter.runs} run(s)` : '',
@@ -441,13 +441,13 @@ export async function registerAiRoutes(app: FastifyInstance) {
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
-      if (/\\b(overs? played|how many overs|overs? bowled|overs? completed)\\b/.test(question)) {
+      if (/\b(overs? played|how many overs|overs? bowled|overs? completed)\b/.test(question)) {
         return {
           answer: `${currentOvers} overs have been completed in the current innings.`,
           basedOn: { game: facts.currentGame, innings: facts.currentInnings },
         };
       }
-      if (/\\b(last ball|latest delivery|what happened last)\\b/.test(question) && latestDelivery) {
+      if (/\b(last ball|latest delivery|what happened last)\b/.test(question) && latestDelivery) {
         const runs = Number(latestDelivery.runs_bat ?? 0) + Number(latestDelivery.extras ?? 0);
         const result = latestDelivery.wicket ? 'a wicket' : `${runs} run(s)`;
         return {
