@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
+import { SIM_OVERS } from './config.js';
 import { authenticate, userRateLimitKey } from './auth.js';
 import {
   bus,
@@ -339,7 +340,8 @@ export async function registerAiRoutes(app: FastifyInstance) {
         pool.query<{ game: number; innings: number; over_number: number; runs: number; wickets: number }>(
           `select game, innings, over + 1 as over_number,
                   coalesce(sum(runs_bat + extras), 0)::int as runs,
-                  count(*) filter (where wicket)::int as wickets
+                  count(*) filter (where wicket)::int as wickets,
+                  count(*) filter (where is_legal)::int as legal_balls
            from balls where match_id = $1 and game = $2 and innings = $3
            group by game, innings, over
            order by game, innings, over`,
@@ -355,11 +357,26 @@ export async function registerAiRoutes(app: FastifyInstance) {
         [req.params.id, latest.rows[0].game, latest.rows[0].innings],
       ) : { rows: [{ runs: 0, wickets: 0, legal_balls: 0 }] };
 
+      let chaseTargetReached = false;
+      if (latest.rows[0]?.innings === 2) {
+        const firstInningsScore = await pool.query<{ runs: number }>(
+          `select coalesce(sum(runs_bat + extras), 0)::int as runs
+           from balls where match_id = $1 and game = $2 and innings = 1`,
+          [req.params.id, latest.rows[0].game],
+        );
+        chaseTargetReached = Number(score.rows[0].runs) >= Number(firstInningsScore.rows[0]?.runs ?? 0) + 1;
+      }
+      const currentInningsComplete =
+        Number(score.rows[0].legal_balls) >= SIM_OVERS * 6 ||
+        Number(score.rows[0].wickets) >= 10 ||
+        chaseTargetReached;
+
       const facts = {
         match: matchResult.rows[0],
         currentInnings: latest.rows[0]?.innings ?? null,
         currentGame: latest.rows[0]?.game ?? null,
         currentScore: score.rows[0],
+        currentInningsComplete,
         // Current-game aggregates, not just the latest 18 deliveries.
         battingTotals: battingTotals.rows,
         bowlingTotals: bowlingTotals.rows,
@@ -436,9 +453,16 @@ export async function registerAiRoutes(app: FastifyInstance) {
       const asksLastOver = /\blast over\b/.test(question);
       const overQuestion = parsed.data.question.match(/\bover\s+(\d{1,2})\b/i);
       if ((overQuestion || asksLastOver) && /runs|score|expensive|productive/.test(question)) {
-        const overNumber = asksLastOver ? latestDelivery?.over_number : Number(overQuestion?.[1]);
+        const overRows = facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number; legal_balls: number }>;
+        const latestOverNumber = latestDelivery?.over_number;
+        const latestOver = overRows.find((item) => item.over_number === latestOverNumber);
+        const lastCompletedOverNumber = latestOver && latestOver.legal_balls < 6 && !facts.currentInningsComplete
+          ? latestOver.over_number - 1
+          : latestOverNumber;
+        const overNumber = asksLastOver ? lastCompletedOverNumber : Number(overQuestion?.[1]);
         if (overNumber === undefined) return { answer: 'No delivery is recorded for this innings yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
-        const matchingOver = (facts.overTotals as Array<{ game: number; innings: number; over_number: number; runs: number }>).find((item) => item.over_number === overNumber);
+        if (asksLastOver && overNumber < 1) return { answer: 'No completed previous over is available yet.', basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
+        const matchingOver = overRows.find((item) => item.over_number === overNumber);
         if (!matchingOver) return { answer: `No delivery data is recorded for over ${overNumber} in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
         return { answer: `Over ${matchingOver.over_number} added ${matchingOver.runs} run(s) in the current innings.`, basedOn: { game: facts.currentGame, innings: facts.currentInnings } };
       }
