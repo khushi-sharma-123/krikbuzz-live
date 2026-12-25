@@ -525,12 +525,6 @@ function Dashboard({
           setMatch((previous) => {
             if (!previous) return previous;
             const nextScore = applyBallToScoreboard(previous.score, ball);
-            // Guard the trigger because React may re-run state updater functions
-            // in development Strict Mode.
-            if (nextScore.inningsComplete && summaryTriggeredSeq.current !== ball.seq) {
-              summaryTriggeredSeq.current = ball.seq;
-              window.setTimeout(() => { void loadInningsSummary(); }, 750);
-            }
             return {
               ...previous,
               battingTeam: ball.innings % 2 === 1 ? previous.teamA : previous.teamB,
@@ -785,6 +779,15 @@ function Dashboard({
       setSummaryLoading(false);
     }
   }
+
+  // Generate the recap as soon as a completed innings is present, including
+  // when a viewer reconnects after the final delivery.
+  useEffect(() => {
+    if (!match?.score.inningsComplete || !match.score.lastSeq) return;
+    if (summaryTriggeredSeq.current === match.score.lastSeq) return;
+    summaryTriggeredSeq.current = match.score.lastSeq;
+    void loadInningsSummary();
+  }, [match?.id, match?.score.inningsComplete, match?.score.lastSeq]);
 
   async function submitAsk(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
