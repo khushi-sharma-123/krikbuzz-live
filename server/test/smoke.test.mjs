@@ -241,7 +241,7 @@ test('Krikbuzz Live API smoke tests', async (t) => {
     for (const [question, expected] of [
       ['How is the match going?', /are batting in innings .* run rate/i],
       ['What is the run rate?', /run rate is .* runs per over/i],
-      ['How many overs have been played?', /overs have been completed/i],
+      ['How many overs have been played?', /complete over\\(s\\).*additional legal ball/i],
     ]) {
       const response = await request(`/api/matches/${matchId}/ask`, {
         method: 'POST',
