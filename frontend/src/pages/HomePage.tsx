@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { apiUrl } from '../services/api';
 import { Activity, ArrowRight, ArrowUpRight, AudioLines, Bot, CalendarDays, ChevronRight, CircleDot, Menu, MessageCircle, Radio, ShieldCheck, Sparkles, Target, Trophy, X } from 'lucide-react';
 
 type ProviderMatch = {
@@ -39,7 +40,7 @@ export default function HomePage({ onLogin, onSignup }: Props) {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/cricket/matches')
+    fetch(apiUrl('/api/cricket/matches'))
       .then(async response => {
         if (!response.ok) throw new Error('Match feed unavailable');
         return response.json();
