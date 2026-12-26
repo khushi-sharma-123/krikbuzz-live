@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import Fastify from 'fastify';
+import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import jwt from '@fastify/jwt';
 import rateLimit from '@fastify/rate-limit';
@@ -12,6 +13,7 @@ import { wsHub } from './ws.js';
 import { initRedisEvents } from './events.js';
 import { pushRoutes } from './push.js';
 import { cricketProviderRoutes } from './cricket-provider.js';
+
 
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret || jwtSecret.length < 32) {
@@ -36,6 +38,15 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body,
 });
 
 await app.register(helmet);
+const allowedOrigins = (process.env.FRONTEND_URL ?? 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim());
+
+await app.register(cors, {
+  origin: allowedOrigins,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+});
 await app.register(rateLimit, { global: false });
 await app.register(jwt, { secret: jwtSecret });
 
