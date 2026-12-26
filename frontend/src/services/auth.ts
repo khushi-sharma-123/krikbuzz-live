@@ -1,5 +1,5 @@
 
-const API_URL = '';
+import { apiUrl } from './api';
 
 export interface User {
   id: string;
@@ -14,7 +14,7 @@ interface AuthResponse {
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${url}`, options);
+  const response = await fetch(apiUrl(url), options);
   const data = await response.json();
 
   if (!response.ok) {
@@ -107,7 +107,7 @@ export async function authFetch(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  return fetch(url, {
+  return fetch(apiUrl(url), {
     ...options,
     headers,
   });
