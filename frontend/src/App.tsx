@@ -15,7 +15,7 @@ import CricketBall from './CricketBall';
 import TeamsDirectory from './components/TeamsDirectory';
 import { Activity, Radio, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
 
-const apiFetch = (input: string, init?: RequestInit) => globalThis.apiFetch(apiUrl(input), init);
+const apiFetch = (input: string, init?: RequestInit) => globalThis.fetch(apiUrl(input), init);
 
 type Scoreboard = {
   game: number | null;
