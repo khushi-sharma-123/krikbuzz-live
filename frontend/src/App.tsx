@@ -5,6 +5,7 @@ type BeforeInstallPromptEvent = Event & {
 
 
 import { useEffect, useRef, useState } from 'react';
+import { apiUrl, websocketUrl } from './services/api';
 import Login from './pages/Login';
 import HomePage from './pages/HomePage';
 import Signup from './pages/Signup';
@@ -13,6 +14,8 @@ import { applyBallToScoreboard } from './services/liveScore';
 import CricketBall from './CricketBall';
 import TeamsDirectory from './components/TeamsDirectory';
 import { Activity, Radio, MessageSquareText, Clock3, Volume2, VolumeX, Play, Pause, RotateCcw, ShieldCheck, Gauge, ChartNoAxesColumn } from 'lucide-react';
+
+const apiFetch = (input: string, init?: RequestInit) => globalThis.apiFetch(apiUrl(input), init);
 
 type Scoreboard = {
   game: number | null;
@@ -252,7 +255,7 @@ function Dashboard({
     let cancelled = false;
     async function loadProviderMatches() {
       try {
-        const response = await fetch('/api/cricket/matches');
+        const response = await apiFetch('/api/cricket/matches');
         const data = await response.json();
         if (!response.ok) {
           throw new Error(data.error === 'cricket_provider_not_configured'
@@ -286,8 +289,7 @@ function Dashboard({
 
     function connect() {
       if (stopped) return;
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(`provider:${selectedProviderMatch!.id}`)}`;
+      const url = websocketUrl(`/ws?matchId=${encodeURIComponent(`provider:${selectedProviderMatch!.id}`)}`);
       socket = new WebSocket(url);
 
       socket.onmessage = (event) => {
@@ -330,7 +332,7 @@ function Dashboard({
     const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
     setPushSupported(supported);
     if (!supported) return;
-    fetch('/api/push/config')
+    apiFetch('/api/push/config')
       .then((response) => response.json())
       .then(async (config: { enabled: boolean }) => {
         if (cancelled) return;
@@ -370,7 +372,7 @@ function Dashboard({
         setPushMessage('Wicket alerts are turned off on this device.');
         return;
       }
-      const configResponse = await fetch('/api/push/config');
+      const configResponse = await apiFetch('/api/push/config');
       const config: { enabled: boolean; publicKey: string | null } = await configResponse.json();
       if (!config.enabled || !config.publicKey) throw new Error('Push notifications are not configured on the server yet.');
       const permission = await Notification.requestPermission();
@@ -423,7 +425,7 @@ function Dashboard({
 
     async function initialize() {
       try {
-        const response = await fetch('/api/matches');
+        const response = await apiFetch('/api/matches');
 
         if (!response.ok) {
           throw new Error('Unable to load matches.');
@@ -444,7 +446,7 @@ function Dashboard({
         setMatch(selected);
         lastSeq.current = selected.score.lastSeq;
 
-        const historyResponse = await fetch(
+        const historyResponse = await apiFetch(
           `/api/matches/${selected.id}/balls?since=${Math.max(0, selected.score.lastSeq - 50)}&limit=100`,
         );
 
@@ -490,8 +492,7 @@ function Dashboard({
 
       setConnection(reconnectDelay === 1000 ? 'connecting' : 'reconnecting');
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url = `${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(match!.id)}&since=${lastSeq.current}`;
+      const url = websocketUrl(`/ws?matchId=${encodeURIComponent(match!.id)}&since=${lastSeq.current}`);
 
       socket = new WebSocket(url);
 
@@ -695,7 +696,7 @@ function Dashboard({
 
     async function loadLeaderboard() {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `/api/matches/${match!.id}/leaderboard`,
         );
 
@@ -1819,7 +1820,7 @@ function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) 
     let cancelled = false;
     async function refreshScore() {
       try {
-        const response = await fetch(`/api/matches/${encodeURIComponent(matchId)}`);
+        const response = await apiFetch(`/api/matches/${encodeURIComponent(matchId)}`);
         const data = await response.json();
         if (!response.ok) throw new Error(data.message ?? data.error ?? 'Unable to load match.');
         if (!cancelled) {
@@ -1902,7 +1903,7 @@ function AdminConsole({ user, onLogout }: { user: User; onLogout: () => void }) 
       }
       setNotice(`Ball #${data.ball.seq} recorded successfully. ${data.ball.label} added to the live score.`);
       setRunsBat(0); setExtras(0); setExtraType(''); setWicket(false); setCommentary('');
-      const refresh = await fetch(`/api/matches/${encodeURIComponent(matchId)}`);
+      const refresh = await apiFetch(`/api/matches/${encodeURIComponent(matchId)}`);
       if (refresh.ok) {
         const latest = await refresh.json();
         const score = latest.match.score;
